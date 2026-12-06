@@ -418,4 +418,9 @@ function boot(){if(!needFull())return start();boot.on=true;
  function click(ev){ev.preventDefault();ev.stopPropagation();goFull();lockPtr();trapBack();clearTimeout(t);t=setTimeout(go,1500)}
  var t=null;document.addEventListener('keydown',key,true);document.addEventListener('click',click,true);
  ['fullscreenchange','webkitfullscreenchange'].forEach(function(n){document.addEventListener(n,function once(){document.removeEventListener(n,once);if(isFull())go()})})}
+
+// one-shot: what video codecs can this TV's browser actually decode via MSE? (diagnosing MKV/HEVC/HDR)
+(function(){try{function sup(c){try{return MediaSource.isTypeSupported(c)?'Y':'n'}catch(e){return'?'}}
+ report('caps h264='+sup('video/mp4; codecs="avc1.640028"')+' hevc8='+sup('video/mp4; codecs="hvc1.1.6.L93.B0"')+' hevc10='+sup('video/mp4; codecs="hvc1.2.4.L120.B0"')+' hev1='+sup('video/mp4; codecs="hev1.1.6.L93.B0"')+' vp9='+sup('video/mp4; codecs="vp09.00.10.08"')+' mkv='+sup('video/x-matroska')+' webm='+sup('video/webm; codecs="vp9"'))
+}catch(e){report('caps err '+e.message)}})();
 boot();
