@@ -141,7 +141,7 @@ function showRows(page){
  var html=navHtml()+'<div class="bill" id="bill"></div><div class="rows'+(page==='collections'?' full':'')+'"><div class="rowsin">'+rows.map(function(r,i){return '<div class="row"><h2>'+esc(r.title)+'</h2><div class="track">'+r.items.slice(0,60).map(function(t,j){return card(t,i+1,j,t.stream?t.svc:'')}).join('')+'</div></div>'}).join('')+'</div></div>';
  var acts=navActs({open:function(e){openTitle(e.getAttribute('data-id'))}});
  mount(html,acts,{r:rows.length?1:0,onMove:function(e){var t=S.byId[e.getAttribute('data-id')];if(t&&page!=='collections')billboard(t)}});
- if(!rows.length)$('#bill').innerHTML='<div class="in"><h1>Your library is empty</h1><p>Open Zflix on your phone and refresh the library.</p></div>';
+ if(!rows.length)$('#bill').innerHTML='<div class="in"><h1>Your library is empty</h1><p>No films found in your folders. Settings → Change folders to pick different ones.</p></div>';
 }
 function billboard(t){var b=$('#bill');if(!b)return;b.innerHTML=(t.backdrop?'<img src="'+esc(t.backdrop)+'" alt="">':'')+'<div class="in"><h1>'+esc(t.title)+'</h1><div class="m">'+esc(metaLine(t))+'</div><p>'+esc(t.overview)+'</p></div>'}
 function metaLine(t){var a=[];if(t.rating)a.push('★ '+(+t.rating).toFixed(1));if(t.year)a.push(t.year);if(t.type==='show'&&t.seasons)a.push(t.seasons.length+(t.seasons.length===1?' season':' seasons'));else if(t.runtime)a.push(Math.floor(t.runtime/60)+'h '+t.runtime%60+'m');if(t.cert)a.push(t.cert);if(t.quality)a.push(t.quality);if(t.genres.length)a.push(t.genres.slice(0,3).join(' · '));if(t.stream)a.push(t.svc);return a.join('   ')}
@@ -169,7 +169,7 @@ function openTitle(id){var t=S.byId[id];if(!t)return;var back=S.page;
 function toggleList(t){t.inList=!t.inList;if(!S.sync)return;var L=S.sync.lists=S.sync.lists||{};var l=L[S.pid]=L[S.pid]||{};l[t.id]={on:t.inList,at:Date.now()};saveSync(true)}
 
 // ---- the services' titles + where to watch (TMDB, the user's own key)
-function tmdbKey(){return S.auth&&S.auth.settings&&S.auth.settings.tmdbKey||S.lib&&S.lib.settings&&S.lib.settings.tmdbKey||''}
+function tmdbKey(){return S.auth&&S.auth.settings&&S.auth.settings.tmdbKey||S.lib&&S.lib.settings&&S.lib.settings.tmdbKey||ZF.tmdbKey||''}
 function tmdb(path,q){var k=tmdbKey();if(!k)return Promise.reject(new Error('No TMDB key'));return fetch(TM+path+'?api_key='+encodeURIComponent(k)+'&language=en-GB'+(q?'&'+q:'')).then(function(r){return r.json()})}
 var SERVICES=[[8,'Netflix'],[9,'Prime Video'],[337,'Disney+'],[531,'Paramount+'],[350,'Apple TV+'],[39,'NOW']];
 function loadStreaming(){if(!tmdbKey())return;var owned={};S.titles.forEach(function(t){if(t.meta)owned[(t.meta.type==='movie'?'movie':'tv')+t.meta.id]=1});
@@ -191,16 +191,18 @@ function showSearch(){var acts=navActs({open:function(e){openTitle(e.getAttribut
  var inp=$('#q');inp.addEventListener('input',function onq(){inp=this;var q=inp.value.trim().toLowerCase();var res=q.length<2?[]:S.titles.concat(Object.keys(S.byId).map(function(k){return S.byId[k]}).filter(function(t){return t.stream})).filter(function(t){return (t.title+' '+t.year+' '+t.genres.join(' ')+' '+t.cast.map(function(c){return c.name}).join(' ')).toLowerCase().indexOf(q)>=0}).slice(0,40);
   $('#qn').textContent=q.length<2?'':res.length+' results';$('#res').innerHTML=res.map(function(t,i){return card(t,2+Math.floor(i/9),i%9,t.stream?t.svc:'')}).join('');var keep=V.r;mount(app.innerHTML,acts,{r:keep,onBack:function(){go('home')}});var i2=$('#q');i2.value=inp.value;i2.addEventListener('input',onq);if(V.r===1)i2.focus()})}
 function showSettings(){var ps=S.sync&&S.sync.profiles||{};var ids=Object.keys(ps).filter(function(k){return !ps[k].deleted});var acts=navActs({});
- var html=navHtml()+'<div class="settings"><h1>Settings</h1><p>Linked to '+esc(S.auth&&S.auth.account||'')+'. Library copy from your phone: '+(S.lib&&S.lib.at?new Date(S.lib.at).toLocaleString('en-GB'):'—')+'.</p><div class="sec">WHO\'S WATCHING</div><div class="btns">'+ids.map(function(id,i){acts['p'+i]=function(){S.pid=id;put('pid',id);build();toast('Watching as '+(ps[id].name||''));go('home')};return '<div class="btn" data-r="1" data-c="'+i+'" data-a="p'+i+'">'+(id===S.pid?'● ':'')+esc((ps[id].avatar?ps[id].avatar+' ':'')+(ps[id].name||'Profile'))+'</div>'}).join('')+'</div>'
-  +'<div class="sec">LIBRARY</div><div class="btns"><div class="btn" data-r="2" data-c="0" data-a="reload">Reload library</div><div class="btn" data-r="2" data-c="1" data-a="unlink">Link this TV again</div></div><p>The library comes from your phone or Fire Stick: refresh it there and it arrives here within a few minutes.</p></div>';
- acts.reload=function(){toast('Reloading…');loadAll().then(function(){go('home')})};acts.unlink=function(){S.auth=null;put('auth',null);showLink()};
+ var html=navHtml()+'<div class="settings"><h1>Settings</h1><p>Linked to '+esc(S.auth&&S.auth.account||'')+'. '+(S.lib&&S.lib.own?'Library scanned on this TV: ':'Library copy from your phone: ')+(S.lib&&S.lib.at?new Date(S.lib.at).toLocaleString('en-GB'):'—')+'.</p><div class="sec">WHO\'S WATCHING</div><div class="btns">'+ids.map(function(id,i){acts['p'+i]=function(){S.pid=id;put('pid',id);build();toast('Watching as '+(ps[id].name||''));go('home')};return '<div class="btn" data-r="1" data-c="'+i+'" data-a="p'+i+'">'+(id===S.pid?'● ':'')+esc((ps[id].avatar?ps[id].avatar+' ':'')+(ps[id].name||'Profile'))+'</div>'}).join('')+'</div>'
+  +'<div class="sec">LIBRARY</div><div class="btns"><div class="btn" data-r="2" data-c="0" data-a="reload">Reload library</div>'+(S.lib&&S.lib.own?'<div class="btn" data-r="2" data-c="1" data-a="folders">Change folders</div>':'')+'<div class="btn" data-r="2" data-c="2" data-a="unlink">Link this TV again</div></div><p>'+(S.lib&&S.lib.own?'This TV finds the films in your Movies and TV folders by itself and checks again every few hours. Reload library to look for new ones now.':'The library comes from your phone or Fire Stick: refresh it there and it arrives here within a few minutes.')+'</p></div>';
+ acts.reload=function(){loadAll(true).then(function(){go('home')}).catch(function(e){toast('Couldn\'t reload: '+e.message,5000);go('home')})};acts.folders=function(){S.auth.folders=null;put('auth',S.auth);folderPicker().then(function(){return loadAll(true)}).then(function(){go('home')})};acts.unlink=function(){S.auth=null;put('auth',null);showLink()};
  mount(html,acts,{r:1,onBack:function(){go('home')}})}
 
 // ------------------------------------------------------------------ watch state (shared with the other apps)
 var saveT=null;
 function setProgress(fileId,titleId,pos,dur,done){if(!S.sync)return;var W=S.sync.watch=S.sync.watch||{};var w=W[S.pid]=W[S.pid]||{};var o=w[fileId]||{};o.pos=done?0:Math.round(pos);o.dur=Math.round(dur);o.at=Date.now();o.done=!!(done||o.done&&pos<=0);o.title=titleId;w[fileId]=o;saveSync(done)}
 function saveSync(now){clearTimeout(saveT);saveT=setTimeout(pushSync,now?500:60000)}
-function pushSync(){if(!S.sync||!S.syncFile)return Promise.resolve();
+function pushSync(){if(!S.sync)return Promise.resolve();put('sync',S.sync);
+ if(!S.syncFile){var b='zflixsync',body='--'+b+'\r\nContent-Type: application/json\r\n\r\n'+JSON.stringify({name:'zflix-sync.json',parents:['appDataFolder']})+'\r\n--'+b+'\r\nContent-Type: application/json\r\n\r\n'+JSON.stringify(S.sync)+'\r\n--'+b+'--';
+  return drive('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body:body}).then(function(r){return r.json()}).then(function(j){if(j.id)S.syncFile=j.id}).catch(function(e){report('sync create '+e.message)})}
  // merge with the newest copy first (newest wins per item), like the phone and Fire TV apps do
  return readFile(S.syncFile).then(function(remote){['watch','lists'].forEach(function(sec){var rs=remote[sec]=remote[sec]||{};var ls=S.sync[sec]||{};Object.keys(ls).forEach(function(pid){var r=rs[pid]=rs[pid]||{},l=ls[pid];Object.keys(l).forEach(function(k){if(!r[k]||(l[k].at||0)>(r[k].at||0))r[k]=l[k]})})});S.sync=remote;
   return drive(UP+S.syncFile+'?uploadType=media',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(remote)})}).catch(function(e){console.log('sync',e)})}
@@ -269,17 +271,49 @@ function xrayHtml(){var t=P.t,L=xrayList(),d=video.duration||0,left=Math.max(0,d
 function loadPerson(name){if(people[name]!==undefined)return;people[name]='';tmdb('search/person','query='+encodeURIComponent(name)).then(function(j){var p=(j.results||[])[0];if(!p)return;return tmdb('person/'+p.id+'/combined_credits').then(function(c){var seen={};var list=(c.cast||[]).filter(function(x){var k=x.title||x.name;if(!k||seen[k])return false;seen[k]=1;return x.vote_count>200}).sort(function(a,b){return b.vote_count-a.vote_count}).slice(0,8).map(function(x){return (x.title||x.name)+' ('+(x.release_date||x.first_air_date||'').slice(0,4)+')'});people[name]=list.join(' · ');drawP()})}).catch(function(){})}
 
 // ------------------------------------------------------------------ start-up
-function loadAll(){
+function loadAll(rescan){
  return Promise.all([appFile('zflix-library.json'),appFile('zflix-sync.json')]).then(function(f){S.libFile=f[0]&&f[0].id;S.syncFile=f[1]&&f[1].id;
-  if(!S.libFile)throw new Error('nolib');return Promise.all([readFile(S.libFile),S.syncFile?readFile(S.syncFile):Promise.resolve({})])}).then(function(d){
+  // no library saved by a phone or Fire Stick on this account: the TV finds the films itself
+  var lib=S.libFile?readFile(S.libFile):ownLibrary(rescan);
+  return Promise.all([lib,S.syncFile?readFile(S.syncFile):Promise.resolve(get('sync')||{})])}).then(function(d){
   S.lib=d[0];S.sync=d[1]||{};put('lib',S.lib);put('sync',S.sync);var ps=S.sync.profiles||{};if(!S.pid||!ps[S.pid]||ps[S.pid].deleted){S.pid=Object.keys(ps).filter(function(k){return !ps[k].deleted})[0]||'';put('pid',S.pid)}build()})}
+
+// ------------------------------------------------------------------ the TV's own library (no phone needed)
+function busy(title,msg){if(P.open)return;app.innerHTML='<div class="link"><div class="logo"><span class="z">Z</span>FLIX</div><h2>'+esc(title)+'</h2><p id="busy">'+esc(msg||'')+'</p></div>';V={rows:[],r:0,c:[],acts:{}}}
+function say(msg){var b=$('#busy');if(b)b.textContent=msg}
+function ownLibrary(rescan){
+ var cached=get('lib');var fresh=cached&&cached.own&&Date.now()-(cached.at||0)<6*3600000;
+ if(cached&&cached.own&&!rescan){if(!fresh&&!ownLibrary.busy){ownLibrary.busy=true;setTimeout(function(){scanNow(false).then(function(l){S.lib=l;build();if(!P.open&&!V.onBack&&S.page!=='search')go(S.page)}).catch(function(e){report('rescan '+e.message)}).then(function(){ownLibrary.busy=false})},3000)}return Promise.resolve(cached)}
+ return scanNow(true)}
+function scanNow(show){
+ return pickFolders(show).then(function(roots){if(show)busy('Finding your films and shows…','Reading your folders…');
+  return ZS.scan(drive,roots,show?say:function(){}).then(function(library){
+   var old=get('lib')||{};var k=tmdbKey();
+   return (k?ZS.enrich(drive,library,old.own?old:null,k,show?say:function(){}).catch(function(e){report('tmdb '+e.message);return {matches:old.matches||{},meta:old.meta||{}}}):Promise.resolve({matches:{},meta:{}})).then(function(md){
+    var lib={own:true,at:Date.now(),library:library,matches:md.matches,meta:md.meta,folders:roots};put('lib',lib);return lib})})})}
+// Movies + TV folders: remembered per TV; found by name (yours or shared with you), else picked on screen like the phone app's setup
+function pickFolders(show){
+ if(S.auth.folders&&(S.auth.folders.movies||S.auth.folders.tv))return Promise.resolve(S.auth.folders);
+ if(show)busy('Looking for your Movies and TV folders…','');
+ var q="mimeType = 'application/vnd.google-apps.folder' and trashed = false and (name contains 'movie' or name contains 'film' or name contains 'tv' or name contains 'show' or name contains 'series')";
+ return drive('files?pageSize=200&supportsAllDrives=true&includeItemsFromAllDrives=true&orderBy=modifiedTime desc&fields=files(id,name,ownedByMe,shared)&q='+encodeURIComponent(q)).then(function(r){return r.json()}).then(function(j){
+  var fs=j.files||[];function find(re){var c=fs.filter(function(f){return re.test(f.name.trim())});return c[0]||null}
+  var mv=find(/^(movies?|films?)$/i),tv=find(/^(tv|tv shows?|shows|tv series|series)$/i);
+  if(mv||tv){S.auth.folders={movies:mv?mv.id:'',tv:tv?tv.id:'',moviesName:mv?mv.name:'',tvName:tv?tv.name:''};put('auth',S.auth);return S.auth.folders}
+  return folderPicker()})}
+function folderPicker(){return new Promise(function(done){var picked={movies:'',tv:''};
+ drive("files?pageSize=200&supportsAllDrives=true&includeItemsFromAllDrives=true&orderBy=name&fields=files(id,name)&q="+encodeURIComponent("mimeType = 'application/vnd.google-apps.folder' and trashed = false and (sharedWithMe = true or 'root' in parents)")).then(function(r){return r.json()}).then(function(j){var fs=j.files||[];
+  function step(kind){var acts={},html='<div class="settings"><h1>Which folder has your '+(kind==='movies'?'MOVIES':'TV SHOWS')+'?</h1><p>Pick it with the arrows and OK.</p><div class="btns" style="flex-wrap:wrap">';
+   fs.forEach(function(f,i){acts['f'+i]=function(){picked[kind]=f.id;picked[kind+'Name']=f.name;next(kind)};html+='<div class="btn" data-r="'+Math.floor(i/4)+'" data-c="'+(i%4)+'" data-a="f'+i+'">'+esc(f.name)+'</div>'});
+   var nr=Math.ceil(fs.length/4);acts.none=function(){next(kind)};html+='</div><div class="btns"><div class="btn" data-r="'+nr+'" data-c="0" data-a="none">I don\'t have one</div></div></div>';mount(html,acts,{onBack:function(){}})}
+  function next(kind){if(kind==='movies')return step('tv');S.auth.folders=picked;put('auth',S.auth);done(picked)}
+  step('movies')})})}
 function start(){
  if(!S.auth){showLink();return}
  if(!S.auth.account)drive('about?fields=user(emailAddress)').then(function(r){return r.json()}).then(function(j){if(j.user&&S.auth){S.auth.account=j.user.emailAddress;put('auth',S.auth)}}).catch(function(){});
- var cached=get('lib');if(cached){S.lib=cached;S.sync=get('sync')||{};build();go('home')}else app.innerHTML='<div class="link"><div class="logo"><span class="z">Z</span>FLIX</div><h2>Loading your library…</h2></div>';
+ var cached=get('lib');if(cached){S.lib=cached;S.sync=get('sync')||{};build();go('home')}else busy('Loading your library…','');
  loadAll().then(function(){go(S.page);loadStreaming()}).catch(function(e){
-  if(e.message==='nolib'){app.innerHTML='<div class="link"><div class="logo"><span class="z">Z</span>FLIX</div><h2>Almost there</h2><p>Open Zflix on your phone (or the Fire Stick) once, so it saves your library to your Google account. This TV picks it up by itself.</p></div>';setTimeout(start,20000)}
-  else if(!cached)toast('Couldn\'t load the library: '+e.message,6000)});
+  report('load '+e.message);if(!cached){busy('Couldn\'t load your library',e.message+'. Trying again in 30 seconds…');setTimeout(start,30000)}});
  // pick up changes from other devices every few minutes while open
  clearInterval(start.iv);start.iv=setInterval(function(){if(!P.open)loadAll().then(function(){if(!V.onBack&&S.page!=='search')go(S.page)}).catch(function(){})},5*60000);
 }
