@@ -59,7 +59,7 @@ function fit(){var w=innerWidth,h=innerHeight,b=document.body.style;if(w===1280&
 window.addEventListener('resize',fit);fit();
 // what this TV allows here (browser tile vs app mode): sizes, full screen, and which Hisense app functions exist
 setTimeout(function(){try{var h=[];for(var k in window)if(/^(Hisense|HiUtils|hisense|vowOS|omi_)/i.test(k))h.push(k+':'+typeof window[k]);
- report('probe '+location.search+' win='+innerWidth+'x'+innerHeight+' scr='+screen.width+'x'+screen.height+' fsEnabled='+(document.fullscreenEnabled||document.webkitFullscreenEnabled)+' rf='+typeof document.documentElement.requestFullscreen+'/'+typeof document.documentElement.webkitRequestFullscreen+' hisense=['+h.join(',')+']')}catch(e){report('probe failed '+e.message)}},1500);
+ var hk=h.filter(function(x){return /install|file|write|request|app|launch|browser/i.test(x)});report('probe2 '+location.search+' '+hk.join(','));report('probe '+location.search+' win='+innerWidth+'x'+innerHeight+' scr='+screen.width+'x'+screen.height+' fsEnabled='+(document.fullscreenEnabled||document.webkitFullscreenEnabled)+' rf='+typeof document.documentElement.requestFullscreen+'/'+typeof document.documentElement.webkitRequestFullscreen+' hisense=['+h.join(',')+']')}catch(e){report('probe failed '+e.message)}},1500);
 function toast(m,ms){var t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(function(){t.style.display='none'},ms||2800)}
 
 // ------------------------------------------------------------------ Google sign-in + Drive
