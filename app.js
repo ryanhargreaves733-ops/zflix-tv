@@ -57,6 +57,9 @@ function goFull(){if(isFull()||goFull.no)return;var d=document.documentElement,f
 // the layout is 1280×720; a browser window of another size gets it scaled to fit
 function fit(){var w=innerWidth,h=innerHeight,b=document.body.style;if(w===1280&&h===720){b.transform='';return}var k=Math.min(w/1280,h/720);b.transform='translate('+Math.round((w-1280*k)/2)+'px,'+Math.round((h-720*k)/2)+'px) scale('+k+')'}
 window.addEventListener('resize',fit);fit();
+// what this TV allows here (browser tile vs app mode): sizes, full screen, and which Hisense app functions exist
+setTimeout(function(){try{var h=[];for(var k in window)if(/^(Hisense|HiUtils|hisense|vowOS|omi_)/i.test(k))h.push(k+':'+typeof window[k]);
+ report('probe '+location.search+' win='+innerWidth+'x'+innerHeight+' scr='+screen.width+'x'+screen.height+' fsEnabled='+(document.fullscreenEnabled||document.webkitFullscreenEnabled)+' rf='+typeof document.documentElement.requestFullscreen+'/'+typeof document.documentElement.webkitRequestFullscreen+' hisense=['+h.join(',')+']')}catch(e){report('probe failed '+e.message)}},1500);
 function toast(m,ms){var t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(function(){t.style.display='none'},ms||2800)}
 
 // ------------------------------------------------------------------ Google sign-in + Drive
@@ -148,7 +151,7 @@ function paint(){var f=app.querySelectorAll('.f');for(var i=0;i<f.length;i++)f[i
 function move(dr,dc){if(!V.rows.length)return;if(dr){var n=V.r+dr;if(n<0||n>=V.rows.length)return;V.r=n}if(dc){var row=V.rows[V.r];var c=Math.min(V.c[V.r]||0,row.length-1)+dc;if(c<0||c>=row.length)return;V.c[V.r]=c}paint()}
 function act(){var e=cur();if(!e)return;var a=V.acts[e.getAttribute('data-a')];if(a)a(e)}
 
-document.addEventListener('keydown',function(ev){var k=ev.keyCode;if(!inK(k,KEY.BACK))goFull();
+document.addEventListener('keydown',function(ev){var k=ev.keyCode;if(!goFull.seen){goFull.seen=1;report('first key '+k+' full='+isFull())}if(!inK(k,KEY.BACK))goFull();
  if(P.open){P.key(k);ev.preventDefault();return}
  if(k===KEY.U){move(-1,0)}else if(k===KEY.D){move(1,0)}else if(k===KEY.L){move(0,-1)}else if(k===KEY.R){move(0,1)}else if(k===KEY.OK){act()}
  else if(inK(k,KEY.BACK)){if(V.onBack)V.onBack();else if(S.page!=='home')go('home');else{try{window.close()}catch(e){}}}
