@@ -154,15 +154,30 @@ function paint(){var f=app.querySelectorAll('.f');for(var i=0;i<f.length;i++)f[i
 function move(dr,dc){if(!V.rows.length)return;if(dr){var n=V.r+dr;if(n<0||n>=V.rows.length)return;V.r=n}if(dc){var row=V.rows[V.r];var c=Math.min(V.c[V.r]||0,row.length-1)+dc;if(c<0||c>=row.length)return;V.c[V.r]=c}paint()}
 function act(){var e=cur();if(!e)return;var a=V.acts[e.getAttribute('data-a')];if(a)a(e)}
 
-document.addEventListener('keydown',function(ev){var k=ev.keyCode;if(needFull()&&!inK(k,KEY.BACK)){ev.preventDefault();goFull();return}
- if(P.open){P.key(k);ev.preventDefault();return}
+function onKey(k){if(P.open){P.key(k);return true}
  if(k===KEY.U){move(-1,0)}else if(k===KEY.D){move(1,0)}else if(k===KEY.L){move(0,-1)}else if(k===KEY.R){move(0,1)}else if(k===KEY.OK){act()}
  else if(inK(k,KEY.BACK)){if(V.onBack)V.onBack();else if(S.page!=='home')go('home');else{try{window.close()}catch(e){}}}
- else return;ev.preventDefault()},true);
+ else return false;return true}
+document.addEventListener('keydown',function(ev){var k=ev.keyCode;if(needFull()&&!inK(k,KEY.BACK)){ev.preventDefault();goFull();return}
+ if(k>=37&&k<=40)lockPtr.keyAt=Date.now();
+ if(onKey(k))ev.preventDefault()},true);
+// TV Browser (bookmark): the remote's arrows move a mouse pointer, and the pointer at the top edge brings back the
+// address bar. Pointer lock hides the pointer and keeps it still; its movements become arrow presses instead.
+function lockPtr(){if(APPMODE||lockPtr.no||document.pointerLockElement)return;var d=document.documentElement;if(!d.requestPointerLock){lockPtr.no=true;report('pointerlock: not offered');return}
+ try{var p=d.requestPointerLock();if(p&&p.then)p.then(null,function(e){report('pointerlock refused: '+e.message)})}catch(e){report('pointerlock threw: '+e.message)}}
+lockPtr.keyAt=0;
+if(!APPMODE)(function(){var ax=0,ay=0,STEP=60,logged=0;
+ document.addEventListener('pointerlockchange',function(){report('pointerlock '+(document.pointerLockElement?'on':'off'));ax=ay=0});
+ document.addEventListener('pointerlockerror',function(){report('pointerlock error')});
+ document.addEventListener('mousemove',function(e){if(!document.pointerLockElement||boot.on||typeof V==='undefined'||!V)return;
+  if(Date.now()-lockPtr.keyAt<1000)return;   // arrows already arrive as keys: don't move twice
+  var dx=e.movementX||0,dy=e.movementY||0;if(logged<6&&(dx||dy)){logged++;report('move '+dx+','+dy)}
+  ax+=dx;ay+=dy;
+  while(Math.abs(ax)>=STEP||Math.abs(ay)>=STEP){if(Math.abs(ax)>=Math.abs(ay)){onKey(ax>0?KEY.R:KEY.L);ax-=ax>0?STEP:-STEP;ay=0}else{onKey(ay>0?KEY.D:KEY.U);ay-=ay>0?STEP:-STEP;ax=0}}},true)})();
 
-document.addEventListener('click',function(ev){if(boot.on||typeof V==='undefined'||!V)return;if(needFull()){goFull()}ev.preventDefault();
+document.addEventListener('click',function(ev){if(boot.on||typeof V==='undefined'||!V)return;if(needFull()){goFull()}lockPtr();ev.preventDefault();
  if(P.open){P.key(KEY.OK);return}
- var el=ev.target&&ev.target.closest&&ev.target.closest('[data-r]');
+ var el=!document.pointerLockElement&&ev.target&&ev.target.closest&&ev.target.closest('[data-r]');
  if(el)for(var r=0;r<V.rows.length;r++){var c=V.rows[r].indexOf(el);if(c>=0){V.r=r;V.c[r]=c;paint();break}}
  if(el&&el.tagName==='INPUT'){el.focus();return}act()},true);
 // what the TV browser sends for the remote (first few events), so the bookmark version can be tuned
@@ -383,8 +398,8 @@ try{navigator.serviceWorker&&navigator.serviceWorker.getRegistrations&&navigator
 function boot(){if(!needFull())return start();boot.on=true;
  app.innerHTML='<div class="link"><div class="logo"><span class="z">Z</span>FLIX</div><div class="fsgo">Press <b>OK</b> to start</div><p>Zflix will fill the whole screen.</p></div>';var h=$('#fshint');if(h)h.style.display='none';
  function go(){if(go.done)return;go.done=1;boot.on=false;document.removeEventListener('keydown',key,true);document.removeEventListener('click',click,true);clearTimeout(t);start()}
- function key(ev){var k=ev.keyCode;if(inK(k,KEY.BACK))return;ev.preventDefault();ev.stopPropagation();goFull();clearTimeout(t);t=setTimeout(go,1500)}
- function click(ev){ev.preventDefault();ev.stopPropagation();goFull();clearTimeout(t);t=setTimeout(go,1500)}
+ function key(ev){var k=ev.keyCode;if(inK(k,KEY.BACK))return;ev.preventDefault();ev.stopPropagation();goFull();lockPtr();clearTimeout(t);t=setTimeout(go,1500)}
+ function click(ev){ev.preventDefault();ev.stopPropagation();goFull();lockPtr();clearTimeout(t);t=setTimeout(go,1500)}
  var t=null;document.addEventListener('keydown',key,true);document.addEventListener('click',click,true);
  ['fullscreenchange','webkitfullscreenchange'].forEach(function(n){document.addEventListener(n,function once(){document.removeEventListener(n,once);if(isFull())go()})})}
 boot();
