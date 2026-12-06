@@ -160,6 +160,15 @@ document.addEventListener('keydown',function(ev){var k=ev.keyCode;if(needFull()&
  else if(inK(k,KEY.BACK)){if(V.onBack)V.onBack();else if(S.page!=='home')go('home');else{try{window.close()}catch(e){}}}
  else return;ev.preventDefault()},true);
 
+document.addEventListener('click',function(ev){if(boot.on||typeof V==='undefined'||!V)return;if(needFull()){goFull()}ev.preventDefault();
+ if(P.open){P.key(KEY.OK);return}
+ var el=ev.target&&ev.target.closest&&ev.target.closest('[data-r]');
+ if(el)for(var r=0;r<V.rows.length;r++){var c=V.rows[r].indexOf(el);if(c>=0){V.r=r;V.c[r]=c;paint();break}}
+ if(el&&el.tagName==='INPUT'){el.focus();return}act()},true);
+// what the TV browser sends for the remote (first few events), so the bookmark version can be tuned
+if(!APPMODE)(function(){var n=0;function log(t){if(n++<8)report('input '+t+' full='+isFull())}
+ document.addEventListener('keydown',function(e){log('key '+e.keyCode)},true);document.addEventListener('click',function(e){log('click '+e.clientX+','+e.clientY)},true)})();
+
 // ------------------------------------------------------------------ pages
 var PAGES=[['home','Home'],['movies','Movies'],['tv','TV Shows'],['collections','Collections'],['search','Search'],['settings','Settings']];
 function navHtml(){return '<div class="nav"><div class="logo"><span class="z">Z</span>FLIX</div>'+PAGES.map(function(p,i){return '<div class="t'+(S.page===p[0]?' on':'')+'" data-r="0" data-c="'+i+'" data-a="nav'+i+'">'+p[1]+'</div>'}).join('')+'<div class="st">'+esc(prof().name||'')+'</div></div>'}
@@ -371,10 +380,11 @@ function start(){
 try{navigator.serviceWorker&&navigator.serviceWorker.getRegistrations&&navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister()})}).catch(function(){})}catch(e){}
 // Opened from a browser bookmark: a full-screen start page comes first (before the link screen or the library).
 // OK switches to full screen and then Zflix starts. If this browser can't do full screen, OK just starts it.
-function boot(){if(!needFull())return start();
+function boot(){if(!needFull())return start();boot.on=true;
  app.innerHTML='<div class="link"><div class="logo"><span class="z">Z</span>FLIX</div><div class="fsgo">Press <b>OK</b> to start</div><p>Zflix will fill the whole screen.</p></div>';var h=$('#fshint');if(h)h.style.display='none';
- function go(){if(go.done)return;go.done=1;document.removeEventListener('keydown',key,true);clearTimeout(t);start()}
+ function go(){if(go.done)return;go.done=1;boot.on=false;document.removeEventListener('keydown',key,true);document.removeEventListener('click',click,true);clearTimeout(t);start()}
  function key(ev){var k=ev.keyCode;if(inK(k,KEY.BACK))return;ev.preventDefault();ev.stopPropagation();goFull();clearTimeout(t);t=setTimeout(go,1500)}
- var t=null;document.addEventListener('keydown',key,true);
+ function click(ev){ev.preventDefault();ev.stopPropagation();goFull();clearTimeout(t);t=setTimeout(go,1500)}
+ var t=null;document.addEventListener('keydown',key,true);document.addEventListener('click',click,true);
  ['fullscreenchange','webkitfullscreenchange'].forEach(function(n){document.addEventListener(n,function once(){document.removeEventListener(n,once);if(isFull())go()})})}
 boot();

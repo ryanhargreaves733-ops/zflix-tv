@@ -1,6 +1,6 @@
 /* Zflix for VIDAA: a 1280×720 TV layout driven by the remote, same look as the Fire TV app. Colours come from the theme (THEMES in app.js). */
 :root{--bg:#141414;--bgf2:#141414f2;--bg0:#14141400;--panel:#232323;--acc:#f26a1b;--accl:#ffb27a;--acc2:#f26a1b}
-*{box-sizing:border-box;margin:0;padding:0}
+*{box-sizing:border-box;margin:0;padding:0;cursor:none}
 html{width:100%;height:100%;overflow:hidden;background:#000}
 body{position:relative;transform-origin:0 0;width:1280px;height:720px;overflow:hidden;background:var(--bg);color:#fff;font-family:"Helvetica Neue",Roboto,Arial,sans-serif}
 #app{position:absolute;inset:0}
@@ -88,7 +88,7 @@ body{position:relative;transform-origin:0 0;width:1280px;height:720px;overflow:h
 .link{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:14px}
 .link .logo{font-size:56px}
 .link h2{font-size:26px}
-.link .fsgo{font-size:34px;font-weight:800;background:var(--acc);padding:14px 40px;border-radius:40px;margin:10px 0}
+.link .fsgo{border:0;color:#fff;font-family:inherit;font-size:34px;font-weight:800;background:var(--acc);padding:14px 40px;border-radius:40px;margin:10px 0}
 .link .code{font-size:58px;font-weight:900;color:var(--acc);letter-spacing:6px}
 .link p{font-size:17px;color:#b3b3b3;line-height:1.5;max-width:860px}
 .grid{position:absolute;left:44px;right:30px;top:120px;bottom:0;overflow:hidden}
