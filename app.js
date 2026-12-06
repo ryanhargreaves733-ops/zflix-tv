@@ -36,6 +36,27 @@ var DEV=(navigator.userAgent.match(/\(([^)]*)\)/)||['',''])[1].slice(0,60);
 function report(msg){try{console.log('zflix: '+msg);if(ZF.logTopic)fetch('https://ntfy.sh/'+ZF.logTopic,{method:'POST',body:String(msg).slice(0,900)+' | '+DEV}).catch(function(){})}catch(e){}}
 window.addEventListener('error',function(e){report('error: '+e.message+' @'+(e.filename||'').split('/').pop()+':'+e.lineno)});
 window.addEventListener('unhandledrejection',function(e){report('promise: '+(e.reason&&e.reason.message||e.reason))});
+// ------------------------------------------------------------------ themes (same 7 as the phone and Fire TV apps, Themes.java)
+var THEMES={original:['Original','#141414','#232323','#f26a1b'],pink:['Pink','#281521','#402336','#ff82bd'],bubblegum:['Bubblegum','#10172b','#1b2442','#ff61b8','#47d1ff','bubblegum_bg.jpg',.59],
+ spiderman:['Spider-Man','#070a14','#101830','#e62429','#2f6bff','spiderman_bg.jpg',.92],softpink:['Soft Pink','#000000','#0d0709','#ffb3d1'],purplehaze:['Purple Haze','#120a1f','#241240','#b266ff','#8bd450',['#2a1050','#0e0718']],
+ aurora:['Aurora','#051a20','#0b2c30','#2de2c8','#7dff8a',['#04202a','#0a4a36']]};
+var THEME_ORDER=['original','pink','bubblegum','spiderman','softpink','purplehaze','aurora'];
+function themeName(){var n=get('theme');return THEMES[n]?n:'original'}
+function mix(hex,w,f){var a=parseInt(hex.slice(1),16),b=parseInt(w.slice(1),16),o=0;for(var i=0;i<3;i++){var sh=16-8*i,x=a>>sh&255,y=b>>sh&255;o=o<<8|Math.round(x+(y-x)*f)}return '#'+(0x1000000+o).toString(16).slice(1)}
+function applyTheme(){var t=THEMES[themeName()],r=document.documentElement.style;
+ r.setProperty('--bg',t[1]);r.setProperty('--bgf2',t[1]+'f2');r.setProperty('--bg0',t[1]+'00');r.setProperty('--panel',t[2]);r.setProperty('--acc',t[3]);r.setProperty('--accl',mix(t[3],'#ffffff',.45));r.setProperty('--acc2',t[4]||t[3]);
+ // Bubblegum and Spider-Man have a picture behind everything, Purple Haze and Aurora a gradient, like the phone app
+ var bg=t[1];if(typeof t[5]==='string')bg='linear-gradient('+t[1]+(Math.round((1-t[6])*255)+256).toString(16).slice(1)+','+t[1]+(Math.round((1-t[6])*255)+256).toString(16).slice(1)+'),url('+t[5]+') center/cover no-repeat,'+t[1];else if(t[5])bg='linear-gradient(135deg,'+t[5][0]+','+t[5][1]+')';
+ document.body.style.background=bg}
+applyTheme();
+// ------------------------------------------------------------------ full screen when opened from the TV browser (a home-screen bookmark)
+// The browser only allows full screen after a button press, so the first press of any remote button switches it on.
+function isFull(){return !!(document.fullscreenElement||document.webkitFullscreenElement)}
+function goFull(){if(isFull()||goFull.no)return;var d=document.documentElement,f=d.requestFullscreen||d.webkitRequestFullscreen||d.webkitRequestFullScreen;if(!f){goFull.no=true;report('fullscreen: not offered by this browser');return}
+ try{var p=f.call(d);if(p&&p.then)p.then(function(){report('fullscreen on '+innerWidth+'x'+innerHeight)},function(e){report('fullscreen refused: '+e.message)})}catch(e){report('fullscreen threw: '+e.message)}}
+// the layout is 1280×720; a browser window of another size gets it scaled to fit
+function fit(){var w=innerWidth,h=innerHeight,b=document.body.style;if(w===1280&&h===720){b.transform='';return}var k=Math.min(w/1280,h/720);b.transform='translate('+Math.round((w-1280*k)/2)+'px,'+Math.round((h-720*k)/2)+'px) scale('+k+')'}
+window.addEventListener('resize',fit);fit();
 function toast(m,ms){var t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(function(){t.style.display='none'},ms||2800)}
 
 // ------------------------------------------------------------------ Google sign-in + Drive
@@ -127,7 +148,7 @@ function paint(){var f=app.querySelectorAll('.f');for(var i=0;i<f.length;i++)f[i
 function move(dr,dc){if(!V.rows.length)return;if(dr){var n=V.r+dr;if(n<0||n>=V.rows.length)return;V.r=n}if(dc){var row=V.rows[V.r];var c=Math.min(V.c[V.r]||0,row.length-1)+dc;if(c<0||c>=row.length)return;V.c[V.r]=c}paint()}
 function act(){var e=cur();if(!e)return;var a=V.acts[e.getAttribute('data-a')];if(a)a(e)}
 
-document.addEventListener('keydown',function(ev){var k=ev.keyCode;
+document.addEventListener('keydown',function(ev){var k=ev.keyCode;if(!inK(k,KEY.BACK))goFull();
  if(P.open){P.key(k);ev.preventDefault();return}
  if(k===KEY.U){move(-1,0)}else if(k===KEY.D){move(1,0)}else if(k===KEY.L){move(0,-1)}else if(k===KEY.R){move(0,1)}else if(k===KEY.OK){act()}
  else if(inK(k,KEY.BACK)){if(V.onBack)V.onBack();else if(S.page!=='home')go('home');else{try{window.close()}catch(e){}}}
@@ -194,11 +215,11 @@ function showSearch(){var acts=navActs({open:function(e){openTitle(e.getAttribut
  mount(navHtml()+'<div class="search"><input id="q" placeholder="Search your library" data-r="1" data-c="0" data-a="q"><span id="qn"></span></div><div class="grid"><div class="gin" id="res"></div></div>',acts,{r:1,onBack:function(){go('home')}});
  var inp=$('#q');inp.addEventListener('input',function onq(){inp=this;var q=inp.value.trim().toLowerCase();var res=q.length<2?[]:S.titles.concat(Object.keys(S.byId).map(function(k){return S.byId[k]}).filter(function(t){return t.stream})).filter(function(t){return (t.title+' '+t.year+' '+t.genres.join(' ')+' '+t.cast.map(function(c){return c.name}).join(' ')).toLowerCase().indexOf(q)>=0}).slice(0,40);
   $('#qn').textContent=q.length<2?'':res.length+' results';$('#res').innerHTML=res.map(function(t,i){return card(t,2+Math.floor(i/9),i%9,t.stream?t.svc:'')}).join('');var keep=V.r;mount(app.innerHTML,acts,{r:keep,onBack:function(){go('home')}});var i2=$('#q');i2.value=inp.value;i2.addEventListener('input',onq);if(V.r===1)i2.focus()})}
-function showSettings(){var ps=S.sync&&S.sync.profiles||{};var ids=Object.keys(ps).filter(function(k){return !ps[k].deleted});var acts=navActs({});
+function showSettings(r0){var ps=S.sync&&S.sync.profiles||{};var ids=Object.keys(ps).filter(function(k){return !ps[k].deleted});var acts=navActs({});
  var html=navHtml()+'<div class="settings"><h1>Settings</h1><p>Linked to '+esc(S.auth&&S.auth.account||'')+'. '+(S.lib&&S.lib.own?'Library scanned on this TV: ':'Library copy from your phone: ')+(S.lib&&S.lib.at?new Date(S.lib.at).toLocaleString('en-GB'):'—')+'.</p><div class="sec">WHO\'S WATCHING</div><div class="btns">'+ids.map(function(id,i){acts['p'+i]=function(){S.pid=id;put('pid',id);build();toast('Watching as '+(ps[id].name||''));go('home')};return '<div class="btn" data-r="1" data-c="'+i+'" data-a="p'+i+'">'+(id===S.pid?'● ':'')+esc((ps[id].avatar?ps[id].avatar+' ':'')+(ps[id].name||'Profile'))+'</div>'}).join('')+'</div>'
-  +'<div class="sec">LIBRARY</div><div class="btns"><div class="btn" data-r="2" data-c="0" data-a="reload">Reload library</div>'+(S.lib&&S.lib.own?'<div class="btn" data-r="2" data-c="1" data-a="folders">Change folders</div>':'')+'<div class="btn" data-r="2" data-c="2" data-a="unlink">Link this TV again</div></div><p>'+(S.lib&&S.lib.own?'This TV finds the films in your Movies and TV folders by itself and checks again every few hours. Reload library to look for new ones now.':'The library comes from your phone or Fire Stick: refresh it there and it arrives here within a few minutes.')+'</p></div>';
- acts.reload=function(){loadAll(true).then(function(){go('home')}).catch(function(e){toast('Couldn\'t reload: '+e.message,5000);go('home')})};acts.folders=function(){S.auth.folders=null;put('auth',S.auth);folderPicker().then(function(){return loadAll(true)}).then(function(){go('home')})};acts.unlink=function(){S.auth=null;put('auth',null);showLink()};
- mount(html,acts,{r:1,onBack:function(){go('home')}})}
+  +'<div class="sec">LIBRARY</div><div class="btns"><div class="btn" data-r="2" data-c="0" data-a="reload">Reload library</div>'+(S.lib&&S.lib.own?'<div class="btn" data-r="2" data-c="1" data-a="folders">Change folders</div>':'')+'<div class="btn" data-r="2" data-c="2" data-a="unlink">Link this TV again</div></div><div class="sec">LOOK</div><div class="btns"><div class="btn" data-r="3" data-c="0" data-a="theme">Theme · '+esc(THEMES[themeName()][0])+'</div></div><p>'+(S.lib&&S.lib.own?'This TV finds the films in your Movies and TV folders by itself and checks again every few hours. Reload library to look for new ones now.':'The library comes from your phone or Fire Stick: refresh it there and it arrives here within a few minutes.')+'</p></div>';
+ acts.reload=function(){loadAll(true).then(function(){go('home')}).catch(function(e){toast('Couldn\'t reload: '+e.message,5000);go('home')})};acts.folders=function(){S.auth.folders=null;put('auth',S.auth);folderPicker().then(function(){return loadAll(true)}).then(function(){go('home')})};acts.theme=function(){var n=THEME_ORDER[(THEME_ORDER.indexOf(themeName())+1)%THEME_ORDER.length];put('theme',n);applyTheme();toast('Theme: '+THEMES[n][0]);showSettings(3)};acts.unlink=function(){S.auth=null;put('auth',null);showLink()};
+ mount(html,acts,{r:r0||1,onBack:function(){go('home')}})}
 
 // ------------------------------------------------------------------ watch state (shared with the other apps)
 var saveT=null;
