@@ -146,7 +146,7 @@ function scan(drive,roots,say){
   show.seasons.forEach(function(s){var el=s.episodes.slice().sort(function(a,b){var ea=a.e,eb=b.e;if(ea>=0&&eb>=0&&ea!==eb)return ea-eb;if(ea>=0&&eb<0)return -1;if(ea<0&&eb>=0)return 1;return a.name.toLowerCase()<b.name.toLowerCase()?-1:1});
    var used={},next=1,merged=[],byNum={};el.forEach(function(ep){if(ep.e>=0)used[ep.e]=1});
    el.forEach(function(ep){if(ep.e<0){while(used[next])next++;ep.e=next;used[next]=1}var ex=byNum[ep.e];
-    if(ex&&ep.eEnd===ex.eEnd){(ex.versions=ex.versions||[]).push(ep);if(rank(ep.quality)>rank(ex.quality)){var keep=ex.versions;var old={};for(var k in ex)if(k!=='versions')old[k]=ex[k];for(var k2 in ep)ex[k2]=ep[k2];ex.versions=keep;keep.push(old)}return}
+    if(ex&&ep.eEnd===ex.eEnd){(ex.versions=ex.versions||[]).push(ep);function t(e){return e.ext==='mp4'&&!/HEVC|265/i.test(e.codec||e.name||'')?1:0}if(t(ep)-t(ex)>0||(t(ep)===t(ex)&&rank(ep.quality)>rank(ex.quality))){var keep=ex.versions;var old={};for(var k in ex)if(k!=='versions')old[k]=ex[k];for(var k2 in ep)ex[k2]=ep[k2];ex.versions=keep;keep.push(old)}return}
     byNum[ep.e]=ep;merged.push(ep);if(!ep.title)ep.title='Episode '+ep.e;added=Math.max(added,ep.added);modified=Math.max(modified,ep.modified);count++;if(rank(ep.quality)>rank(q))q=ep.quality});
    s.episodes=merged});
   show.seasons=show.seasons.filter(function(s){return s.episodes.length});show.added=added;show.modified=modified;show.episodes=count;show.quality=q}

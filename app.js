@@ -105,8 +105,8 @@ function img(path,size){return path?IMG+size+path:''}
 function build(){
  var lib=S.lib.library||{},w=watchMap(),T=[],byId={};
  (lib.movies||[]).forEach(function(x){var m=metaFor(x);var files=(x.files||[]).slice();if(!files.length)return;
-  // the TV's player is happiest with MP4, so prefer it when there's a choice
-  files.sort(function(a,b){return (b.ext==='mp4')-(a.ext==='mp4')||(b.size||0)-(a.size||0)});
+  // the TV's player only does H.264 in MP4, so prefer a playable copy (e.g. the converted "x264 … Roku.mp4") over MKV/HEVC
+  files.sort(function(a,b){return tvOK(b)-tvOK(a)||(b.ext==='mp4')-(a.ext==='mp4')||(b.size||0)-(a.size||0)});
   var t=base(x,m,'movie');t.files=files;var best=null,bid=files[0].id;files.forEach(function(f){var p=w[f.id];if(p&&!p.gone&&(!best||p.at>best.at)){best=p;bid=f.id}});
   t.play=bid;if(best){t.lastAt=best.at;t.done=!!best.done;t.pos=best.pos||0;t.dur=best.dur||0;if(!t.done&&t.pos>30000){t.started=true;t.prog=t.dur?Math.min(1,t.pos/t.dur):.05}}
   T.push(t);byId[t.id]=t});
@@ -280,8 +280,12 @@ var JOKES=['Rolling one up while the film loads… 🌿','Patience, young grassh
 var P={open:false,t:null,fileId:'',ctl:true,hideT:null,saveTick:null,xray:false,xi:0,next:null,count:-1,countT:null,seekTo:-1,seekT:null,loading:false,jokeT:null};
 function findEp(t,fileId){if(!t.flat)return null;for(var i=0;i<t.flat.length;i++)if(t.flat[i].id===fileId)return {ep:t.flat[i],next:t.flat[i+1]||null};return null}
 function fileInfo(t,fileId){if(t.type==='movie'){for(var i=0;i<t.files.length;i++)if(t.files[i].id===fileId)return t.files[i];return t.files[0]}var e=findEp(t,fileId);return e?e.ep:{}}
+// this TV's browser plays only H.264 in an MP4 container; a file it can't open (MKV, or HEVC/x265) just hangs, so catch it first
+function tvOK(f){return f&&(f.ext==='mp4'||f.ext==='m4v')&&!/HEVC|265/i.test(f.codec||'')?1:0}
 function playTitle(t,fileId,fromStart){
- if(P.starting)return;P.starting=true;setTimeout(function(){P.starting=false},2000);report('play '+fileId);token().then(function(tok){P.open=true;P.t=t;P.fileId=fileId;P.xray=false;P.next=null;P.count=-1;clearTimeout(P.countT);P.loading=true;
+ if(P.starting)return;var fi=fileInfo(t,fileId)||{};
+ if(fi.ext&&!tvOK(fi)){toast((fi.ext!=='mp4'&&fi.ext!=='m4v')?'No TV copy yet — this '+fi.ext.toUpperCase()+' is being converted for the TV. Try again soon.':'No TV copy yet — this HEVC file is being converted. Try again soon.',6000);return}
+ P.starting=true;setTimeout(function(){P.starting=false},2000);report('play '+fileId);token().then(function(tok){P.open=true;P.t=t;P.fileId=fileId;P.xray=false;P.next=null;P.count=-1;clearTimeout(P.countT);P.loading=true;
   var w=watchMap()[fileId];var start=!fromStart&&w&&!w.done&&w.pos>5000&&(!w.dur||w.pos<w.dur*0.95)?w.pos/1000:0;
   video.style.display='block';pl.style.display='block';backBtn();if(P.mse)P.mse.stop();P.err='';
   P.mse=new ZPlayer(video,fileId,{drive:drive,start:start,report:report,onError:function(m){P.err='Can\'t play this file on the TV: '+m+'.'+(P.t.files&&P.t.files.length>1?' Try another version on the title page.':'');P.loading=false;drawP()}});video.play().catch(function(){});
