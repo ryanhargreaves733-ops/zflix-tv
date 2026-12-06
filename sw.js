@@ -30,19 +30,20 @@ function info(id,cid){
 
 function small(status,text,extra){var h={'Content-Type':'text/plain'};for(var k in extra||{})h[k]=extra[k];return new Response(text,{status:status,headers:h})}
 
-function stream(id,req,cid){
+function log(cid,msg){(cid?self.clients.get(cid):Promise.resolve(null)).then(function(c){return c||self.clients.matchAll({type:'window'}).then(function(l){return l[0]})}).then(function(c){if(c)c.postMessage({type:'zf-log',msg:msg})}).catch(function(){})}
+function stream(id,req,cid){log(cid,'fetch '+id+' range='+(req.headers.get('range')||'none'));
  var range=req.headers.get('range'),m=range&&/bytes=(\d+)-(\d*)/.exec(range),start=m?+m[1]:0,end=m&&m[2]?+m[2]:-1;
  return info(id,cid).then(function(fi){
-  if(fi.err)return small(fi.err,'Drive said '+fi.err);
+  if(fi.err){log(cid,'info error '+fi.err+' for '+id);return small(fi.err,'Drive said '+fi.err)}
   var size=fi.size;if(m&&size&&start>=size)return small(416,'',{'Content-Range':'bytes */'+size});
   var last=size?(end>=0?Math.min(end,size-1):size-1):-1;
   return authed(API+id+'?alt=media&supportsAllDrives=true',cid,m?{Range:'bytes='+start+'-'+(end>=0?end:'')}:{}).then(function(r){
-   if(r.status!==200&&r.status!==206)return small(r.status,'Drive said '+r.status);
+   log(cid,'drive '+r.status+' for '+id+' size='+fi.size+' mime='+fi.mime);if(r.status!==200&&r.status!==206)return small(r.status,'Drive said '+r.status);
    var h={'Content-Type':fi.mime,'Accept-Ranges':'bytes','Cache-Control':'no-store'};
    if(r.status===206&&size){h['Content-Range']='bytes '+start+'-'+last+'/'+size;h['Content-Length']=String(last-start+1);return new Response(r.body,{status:206,headers:h})}
    if(size)h['Content-Length']=String(size);
    return new Response(r.body,{status:200,headers:h})})
- }).catch(function(e){return small(502,'Zflix: '+e.message)})}
+ }).catch(function(e){log(cid,'sw error '+e.message);return small(502,'Zflix: '+e.message)})}
 
 self.addEventListener('fetch',function(e){
  var u=new URL(e.request.url);if(u.origin!==self.location.origin)return;

@@ -23,7 +23,7 @@ var app=$('#app'),video=$('#video'),pl=$('#player');
 var SWP=null;
 function swReady(){if(SWP)return SWP;
  if(!('serviceWorker' in navigator))return Promise.reject(new Error('this TV\'s browser can\'t run the Zflix player helper'));
- navigator.serviceWorker.addEventListener('message',function(e){if(!e.data||e.data.type!=='zf-token'||!e.ports[0])return;var port=e.ports[0];
+ navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data.type==='zf-log'){report('sw: '+e.data.msg);return}if(!e.data||e.data.type!=='zf-token'||!e.ports[0])return;var port=e.ports[0];
   token(e.data.force).then(function(t){port.postMessage({t:t})}).catch(function(err){port.postMessage({err:err.message})})});
  SWP=navigator.serviceWorker.register('sw.js').then(function(){return navigator.serviceWorker.ready}).then(function(){
   if(navigator.serviceWorker.controller)return;
@@ -31,7 +31,11 @@ function swReady(){if(SWP)return SWP;
   if(!navigator.serviceWorker.controller)throw new Error('the player helper didn\'t start. Close Zflix and open it again')});
  SWP.catch(function(){SWP=null});return SWP}
 function giveToken(tok){var c=navigator.serviceWorker&&navigator.serviceWorker.controller;if(c)c.postMessage({t:tok});return tok}
-function report(msg){try{console.log('zflix: '+msg)}catch(e){}}
+// error reports go to a private ntfy channel so problems on a TV (which has no console) can be seen; never tokens
+var DEV=(navigator.userAgent.match(/\(([^)]*)\)/)||['',''])[1].slice(0,60);
+function report(msg){try{console.log('zflix: '+msg);if(ZF.logTopic)fetch('https://ntfy.sh/'+ZF.logTopic,{method:'POST',body:String(msg).slice(0,900)+' | '+DEV}).catch(function(){})}catch(e){}}
+window.addEventListener('error',function(e){report('error: '+e.message+' @'+(e.filename||'').split('/').pop()+':'+e.lineno)});
+window.addEventListener('unhandledrejection',function(e){report('promise: '+(e.reason&&e.reason.message||e.reason))});
 function toast(m,ms){var t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(function(){t.style.display='none'},ms||2800)}
 
 // ------------------------------------------------------------------ Google sign-in + Drive
@@ -213,7 +217,7 @@ var P={open:false,t:null,fileId:'',ctl:true,hideT:null,saveTick:null,xray:false,
 function findEp(t,fileId){if(!t.flat)return null;for(var i=0;i<t.flat.length;i++)if(t.flat[i].id===fileId)return {ep:t.flat[i],next:t.flat[i+1]||null};return null}
 function fileInfo(t,fileId){if(t.type==='movie'){for(var i=0;i<t.files.length;i++)if(t.files[i].id===fileId)return t.files[i];return t.files[0]}var e=findEp(t,fileId);return e?e.ep:{}}
 function playTitle(t,fileId,fromStart){
- swReady().then(function(){return token()}).then(giveToken).then(function(tok){P.open=true;P.t=t;P.fileId=fileId;P.xray=false;P.next=null;P.count=-1;clearTimeout(P.countT);P.loading=true;
+ report('play '+fileId+' sw='+!!(navigator.serviceWorker&&navigator.serviceWorker.controller));swReady().then(function(){return token()}).then(giveToken).then(function(tok){P.open=true;P.t=t;P.fileId=fileId;P.xray=false;P.next=null;P.count=-1;clearTimeout(P.countT);P.loading=true;
   var w=watchMap()[fileId];var start=!fromStart&&w&&!w.done&&w.pos>5000&&(!w.dur||w.pos<w.dur*0.95)?w.pos/1000:0;
   video.style.display='block';pl.style.display='block';video.src='v/'+fileId;
   video.onloadedmetadata=function(){if(start>0)try{video.currentTime=start}catch(e){}};video.play().catch(function(){});
@@ -221,7 +225,7 @@ function playTitle(t,fileId,fromStart){
   clearInterval(P.jokeT);P.joke=JOKES[Math.floor(Math.random()*JOKES.length)];P.jokeT=setInterval(function(){P.joke=JOKES[Math.floor(Math.random()*JOKES.length)];drawP()},5000);
   // keep the address's sign-in fresh: Drive stops a stream when its hour-long token expires, so renew before then
   clearInterval(P.tokT);P.tokT=setInterval(function(){token(true).then(giveToken).catch(function(e){report('token refresh: '+e.message)})},40*60000);
-  bump();drawP();if(start>0)toast('Resumed from '+fmt(start))}).catch(function(e){toast('Can\'t play: '+e.message,5000)})}
+  bump();drawP();if(start>0)toast('Resumed from '+fmt(start))}).catch(function(e){report('cant play: '+e.message);toast('Can\'t play: '+e.message,5000)})}
 function fmt(s){s=Math.max(0,Math.floor(s));var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+(m<10?'0':''):'')+m+':'+(x<10?'0':'')+x}
 function bump(){P.ctl=true;clearTimeout(P.hideT);P.hideT=setTimeout(function(){if(!video.paused&&!P.xray&&P.count<0){P.ctl=false;drawP()}},3500);drawP()}
 function drawP(){if(!P.open)return;var t=P.t,info=fileInfo(t,P.fileId),e=t.type==='show'?findEp(t,P.fileId):null,d=video.duration||0,c=P.seekTo>=0?P.seekTo:video.currentTime||0;
@@ -234,7 +238,8 @@ function drawP(){if(!P.open)return;var t=P.t,info=fileInfo(t,P.fileId),e=t.type=
  if(video.paused&&!P.loading&&P.seekTo<0&&P.xray!==false)h+=xrayHtml();
  if(P.count>=0&&P.next)h+='<div class="next">NEXT EPISODE<b>'+esc('S'+P.next.s+':E'+P.next.e+' · '+P.next.title)+'</b>Playing in '+P.count+'…  (OK now, BACK to stop)</div>';
  pl.innerHTML=h}
-video.addEventListener('playing',function(){P.loading=false;P.err='';drawP()});
+video.addEventListener('playing',function(){if(P.loading)report('playing '+P.fileId+' at '+Math.round(video.currentTime));P.loading=false;P.err='';drawP()});
+['loadstart','loadedmetadata','stalled','abort','emptied'].forEach(function(n){video.addEventListener(n,function(){if(P.open)report('video '+n+' '+P.fileId+' ready='+video.readyState+' net='+video.networkState+' src='+(video.currentSrc||'').split('/').slice(-2).join('/'))})});
 video.addEventListener('waiting',function(){P.loading=true;drawP()});
 video.addEventListener('pause',function(){if(P.open&&!P.loading){P.xray=true;P.xi=0;drawP()}});
 video.addEventListener('play',function(){P.xray=false;bump()});
