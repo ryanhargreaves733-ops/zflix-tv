@@ -217,14 +217,14 @@ var P={open:false,t:null,fileId:'',ctl:true,hideT:null,saveTick:null,xray:false,
 function findEp(t,fileId){if(!t.flat)return null;for(var i=0;i<t.flat.length;i++)if(t.flat[i].id===fileId)return {ep:t.flat[i],next:t.flat[i+1]||null};return null}
 function fileInfo(t,fileId){if(t.type==='movie'){for(var i=0;i<t.files.length;i++)if(t.files[i].id===fileId)return t.files[i];return t.files[0]}var e=findEp(t,fileId);return e?e.ep:{}}
 function playTitle(t,fileId,fromStart){
- report('play '+fileId+' sw='+!!(navigator.serviceWorker&&navigator.serviceWorker.controller));swReady().then(function(){return token()}).then(giveToken).then(function(tok){P.open=true;P.t=t;P.fileId=fileId;P.xray=false;P.next=null;P.count=-1;clearTimeout(P.countT);P.loading=true;
+ if(P.starting)return;P.starting=true;setTimeout(function(){P.starting=false},2000);report('play '+fileId);token().then(function(tok){P.open=true;P.t=t;P.fileId=fileId;P.xray=false;P.next=null;P.count=-1;clearTimeout(P.countT);P.loading=true;
   var w=watchMap()[fileId];var start=!fromStart&&w&&!w.done&&w.pos>5000&&(!w.dur||w.pos<w.dur*0.95)?w.pos/1000:0;
-  video.style.display='block';pl.style.display='block';video.src='v/'+fileId;
-  video.onloadedmetadata=function(){if(start>0)try{video.currentTime=start}catch(e){}};video.play().catch(function(){});
+  video.style.display='block';pl.style.display='block';if(P.mse)P.mse.stop();P.err='';
+  P.mse=new ZPlayer(video,fileId,{drive:drive,start:start,report:report,onError:function(m){P.err='Can\'t play this file on the TV: '+m+'.'+(P.t.files&&P.t.files.length>1?' Try another version on the title page.':'');P.loading=false;drawP()}});video.play().catch(function(){});
   clearInterval(P.saveTick);P.saveTick=setInterval(function(){if(!video.paused&&video.duration)setProgress(P.fileId,t.id,video.currentTime*1000,video.duration*1000,false)},15000);
   clearInterval(P.jokeT);P.joke=JOKES[Math.floor(Math.random()*JOKES.length)];P.jokeT=setInterval(function(){P.joke=JOKES[Math.floor(Math.random()*JOKES.length)];drawP()},5000);
   // keep the address's sign-in fresh: Drive stops a stream when its hour-long token expires, so renew before then
-  clearInterval(P.tokT);P.tokT=setInterval(function(){token(true).then(giveToken).catch(function(e){report('token refresh: '+e.message)})},40*60000);
+  clearInterval(P.tokT);P.tokT=setInterval(function(){token(true).catch(function(e){report('token refresh: '+e.message)})},40*60000);
   bump();drawP();if(start>0)toast('Resumed from '+fmt(start))}).catch(function(e){report('cant play: '+e.message);toast('Can\'t play: '+e.message,5000)})}
 function fmt(s){s=Math.max(0,Math.floor(s));var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+(m<10?'0':''):'')+m+':'+(x<10?'0':'')+x}
 function bump(){P.ctl=true;clearTimeout(P.hideT);P.hideT=setTimeout(function(){if(!video.paused&&!P.xray&&P.count<0){P.ctl=false;drawP()}},3500);drawP()}
@@ -248,7 +248,7 @@ video.addEventListener('error',function(){if(!P.open)return;var code=video.error
  P.err=code===4?'This TV can\'t play this file'+((info.ext||'')==='mkv'?' (its MKV format isn\'t supported by the TV\'s player)':'')+'. '+(P.t.files&&P.t.files.length>1?'Try one of the other versions on the title page. ':'')+'It plays on the Fire Stick and the phone.':'Playback stopped (error '+code+'). Check the connection and try again.';P.loading=false;drawP()});
 video.addEventListener('ended',function(){if(!P.open)return;setProgress(P.fileId,P.t.id,0,(video.duration||0)*1000,true);var e=P.t.type==='show'?findEp(P.t,P.fileId):null;
  if(e&&e.next){P.next=e.next;P.count=8;P.ctl=true;var tick=function(){P.count--;drawP();if(P.count<=0){P.count=-1;playTitle(P.t,P.next.id,true)}else P.countT=setTimeout(tick,1000)};P.countT=setTimeout(tick,1000);drawP()}else closePlayer()});
-function closePlayer(silent){if(!P.open)return;if(!silent&&video.duration)setProgress(P.fileId,P.t.id,video.currentTime*1000,video.duration*1000,false);P.open=false;clearInterval(P.saveTick);clearInterval(P.jokeT);clearInterval(P.tokT);clearTimeout(P.countT);video.pause();video.removeAttribute('src');try{video.load()}catch(e){}video.style.display='none';pl.style.display='none';pl.innerHTML='';P.err='';saveSync(true);build();
+function closePlayer(silent){if(!P.open)return;if(!silent&&video.duration)setProgress(P.fileId,P.t.id,video.currentTime*1000,video.duration*1000,false);P.open=false;if(P.mse){P.mse.stop();P.mse=null}clearInterval(P.saveTick);clearInterval(P.jokeT);clearInterval(P.tokT);clearTimeout(P.countT);video.pause();video.removeAttribute('src');try{video.load()}catch(e){}video.style.display='none';pl.style.display='none';pl.innerHTML='';P.err='';saveSync(true);build();
  if(!silent){var t=P.t;if(V.onBack&&t&&!t.stream)openTitle(t.id);else go(S.page)}}
 function seekBy(s){var d=video.duration||0;if(P.seekTo<0)P.seekTo=video.currentTime;P.seekTo=Math.max(0,Math.min(d?d-2:1e9,P.seekTo+s));bump();clearTimeout(P.seekT);P.seekT=setTimeout(function(){video.currentTime=P.seekTo;P.seekTo=-1;video.play().catch(function(){});drawP()},650);drawP()}
 P.key=function(k){
@@ -340,5 +340,6 @@ function start(){
  // pick up changes from other devices every few minutes while open
  clearInterval(start.iv);start.iv=setInterval(function(){if(!P.open)loadAll().then(function(){if(!V.onBack&&S.page!=='search')go(S.page)}).catch(function(){})},5*60000);
 }
-swReady().catch(function(e){report(e.message)});
+// the old service-worker player never started on the Hisense app engine: remove it if a TV registered it
+try{navigator.serviceWorker&&navigator.serviceWorker.getRegistrations&&navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister()})}).catch(function(){})}catch(e){}
 start();
