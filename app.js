@@ -57,6 +57,9 @@ function goFull(){if(isFull()||goFull.no)return;var d=document.documentElement,f
 // the layout is 1280×720; a browser window of another size gets it scaled to fit
 function fit(){var w=innerWidth,h=innerHeight,b=document.body.style;if(w===1280&&h===720){b.transform='';return}var k=Math.min(w/1280,h/720);b.transform='translate('+Math.round((w-1280*k)/2)+'px,'+Math.round((h-720*k)/2)+'px) scale('+k+')'}
 window.addEventListener('resize',fit);fit();
+// ?tile=install / ?tile=uninstall: add or remove the Zflix app on this TV (used for testing from Home Assistant)
+(function(){var m=/[?&]tile=(install|uninstall)/.exec(location.search);if(!m||typeof ZT==='undefined')return;setTimeout(function(){
+ try{if(m[1]==='install'){var r=ZT.install();report('tile install ok: apps='+r.apps+' refreshed='+r.refreshed);toast('Zflix added to this TV\'s apps',6000)}else report('tile uninstall: '+ZT.uninstall())}catch(e){report('tile '+m[1]+' failed: '+e.message);toast(e.message,8000)}},2500)})();
 // what this TV allows here (browser tile vs app mode): sizes, full screen, and which Hisense app functions exist
 setTimeout(function(){try{var h=[];for(var k in window)if(/^(Hisense|HiUtils|hisense|vowOS|omi_)/i.test(k))h.push(k+':'+typeof window[k]);
  try{if(typeof HiUtils_createRequest==='function'){var rr=HiUtils_createRequest('fileRead',{path:'websdk/Appinfo.json',mode:6});var info='ret='+(rr&&rr.ret);try{var dj=JSON.parse(rr.msg);info+=' apps='+dj.AppInfo.length+' ids='+dj.AppInfo.map(function(a){return a.Id+'/'+a.Type}).join(',')}catch(x){info+=' msg='+String(rr&&rr.msg).slice(0,120)}report('registry read (read-only) '+info)}else report('registry: no HiUtils here')}catch(e){report('registry read threw '+e.message)}
