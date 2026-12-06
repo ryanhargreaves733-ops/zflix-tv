@@ -369,4 +369,12 @@ function start(){
 }
 // the old service-worker player never started on the Hisense app engine: remove it if a TV registered it
 try{navigator.serviceWorker&&navigator.serviceWorker.getRegistrations&&navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister()})}).catch(function(){})}catch(e){}
-start();
+// Opened from a browser bookmark: a full-screen start page comes first (before the link screen or the library).
+// OK switches to full screen and then Zflix starts. If this browser can't do full screen, OK just starts it.
+function boot(){if(!needFull())return start();
+ app.innerHTML='<div class="link"><div class="logo"><span class="z">Z</span>FLIX</div><div class="fsgo">Press <b>OK</b> to start</div><p>Zflix will fill the whole screen.</p></div>';var h=$('#fshint');if(h)h.style.display='none';
+ function go(){if(go.done)return;go.done=1;document.removeEventListener('keydown',key,true);clearTimeout(t);start()}
+ function key(ev){var k=ev.keyCode;if(inK(k,KEY.BACK))return;ev.preventDefault();ev.stopPropagation();goFull();clearTimeout(t);t=setTimeout(go,1500)}
+ var t=null;document.addEventListener('keydown',key,true);
+ ['fullscreenchange','webkitfullscreenchange'].forEach(function(n){document.addEventListener(n,function once(){document.removeEventListener(n,once);if(isFull())go()})})}
+boot();

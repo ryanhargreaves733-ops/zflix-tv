@@ -88,6 +88,7 @@ body{position:relative;transform-origin:0 0;width:1280px;height:720px;overflow:h
 .link{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:14px}
 .link .logo{font-size:56px}
 .link h2{font-size:26px}
+.link .fsgo{font-size:34px;font-weight:800;background:var(--acc);padding:14px 40px;border-radius:40px;margin:10px 0}
 .link .code{font-size:58px;font-weight:900;color:var(--acc);letter-spacing:6px}
 .link p{font-size:17px;color:#b3b3b3;line-height:1.5;max-width:860px}
 .grid{position:absolute;left:44px;right:30px;top:120px;bottom:0;overflow:hidden}
