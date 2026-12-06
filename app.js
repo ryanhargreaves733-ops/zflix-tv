@@ -298,14 +298,23 @@ function pickFolders(show){
  // Google lets people untick Drive access on the sign-in screen; without it the TV can't see any folders
  return token().then(function(t){return fetch('https://oauth2.googleapis.com/tokeninfo?access_token='+encodeURIComponent(t)).then(function(r){return r.json()})}).then(function(ti){
   if(ti.scope&&ti.scope.indexOf('auth/drive.readonly')<0&&ti.scope.indexOf('auth/drive ')<0&&!/auth\/drive$/.test(ti.scope))throw new Error('noscope')}).then(function(){
-  return allFolders("mimeType = 'application/vnd.google-apps.folder' and trashed = false and (name contains 'movie' or name contains 'film' or name contains 'tv' or name contains 'show' or name contains 'series')")}).then(function(fs){
+  return findByWalking()}).then(function(fs){
   function find(re){return fs.filter(function(f){return re.test(f.name.trim())})[0]||null}
   var mv=find(/^(movies?|films?)$/i),tv=find(/^(tv|tv shows?|shows|tv series|series)$/i);
   if(mv||tv){S.auth.folders={movies:mv?mv.id:'',tv:tv?tv.id:'',moviesName:mv?mv.name:'',tvName:tv?tv.name:''};put('auth',S.auth);return S.auth.folders}
   return folderPicker()}).catch(function(e){if(e.message==='noscope')return relinkNeeded('Your Google sign-in didn\'t give Zflix access to Google Drive. Link the TV again, and on Google\'s screen tick every box (or press Allow / Select all).');return relinkNeeded('Couldn\'t look at Google Drive: '+e.message)})}
+// Start from the folders shared with this account and the top of its own Drive, and look two levels inside them
+// (a shared "media" folder holding "movies" and "tv"), like browsing to them in the phone app's folder picker.
+var FQ="mimeType = 'application/vnd.google-apps.folder' and trashed = false";
+function findByWalking(){var found=[];
+ return Promise.all([allFolders(FQ+' and sharedWithMe = true'),allFolders(FQ+" and 'root' in parents")]).then(function(r){var level=r[0].concat(r[1]);found=found.concat(level);
+  function down(lv,depth){if(!lv.length||depth>2)return Promise.resolve(found);var groups=[];for(var i=0;i<lv.length&&i<90;i+=30)groups.push(lv.slice(i,i+30));
+   return Promise.all(groups.map(function(g){return allFolders(FQ+' and ('+g.map(function(f){return "'"+f.id+"' in parents"}).join(' or ')+')')})).then(function(rs){var next=[].concat.apply([],rs);found=found.concat(next);
+    if(found.some(function(f){return /^(movies?|films?)$/i.test(f.name.trim())})&&found.some(function(f){return /^(tv|tv shows?|shows|tv series|series)$/i.test(f.name.trim())}))return found;return down(next,depth+1)})}
+  return down(level,1)})}
 function allFolders(q){var out=[];function page(tok){return drive('files?pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true&corpora=allDrives&fields=nextPageToken,files(id,name,sharedWithMeTime,parents)&q='+encodeURIComponent(q)+(tok?'&pageToken='+encodeURIComponent(tok):'')).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error((j.error&&j.error.message)||('Drive '+r.status));return j})}).then(function(j){out=out.concat(j.files||[]);return j.nextPageToken&&out.length<3000?page(j.nextPageToken):out})}return page('')}
 function relinkNeeded(msg){return new Promise(function(){mount('<div class="link"><div class="logo"><span class="z">Z</span>FLIX</div><h2>'+esc(msg)+'</h2><div class="btns" style="justify-content:center"><div class="btn" data-r="0" data-c="0" data-a="again">Link the TV again</div><div class="btn" data-r="0" data-c="1" data-a="retry">Try again</div></div></div>',{again:function(){S.auth=null;put('auth',null);showLink()},retry:function(){start()}},{onBack:function(){}})})}
-function folderPicker(){return allFolders("mimeType = 'application/vnd.google-apps.folder' and trashed = false").then(function(all){
+function folderPicker(){return findByWalking().then(function(all){
  // folders shared with you, and the top of your own Drive, first; everything else after
  var ids={};all.forEach(function(f){ids[f.id]=1});var top=all.filter(function(f){return f.sharedWithMeTime||!(f.parents||[]).some(function(p){return ids[p]})});
  var fs=top.concat(all.filter(function(f){return top.indexOf(f)<0})).slice(0,120);
