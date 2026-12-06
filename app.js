@@ -142,7 +142,10 @@ function rowsFor(page){
 var V={rows:[],r:0,c:[],acts:{},onBack:null,onMove:null};
 function mount(html,acts,opts){opts=opts||{};app.innerHTML=html;V={rows:[],r:opts.r||0,c:[],acts:acts||{},onBack:opts.onBack||null,onMove:opts.onMove||null};
  var els=app.querySelectorAll('[data-r]');for(var i=0;i<els.length;i++){var e=els[i],r=+e.getAttribute('data-r'),c=+e.getAttribute('data-c');(V.rows[r]=V.rows[r]||[])[c]=e}
- V.rows=V.rows.filter(function(x){return x&&x.length});V.c=V.rows.map(function(){return 0});if(opts.c!=null)V.c[V.r]=opts.c;paint()}
+ V.rows=V.rows.filter(function(x){return x&&x.length});V.c=V.rows.map(function(){return 0});if(opts.c!=null)V.c[V.r]=opts.c;paint();backBtn()}
+// Bookmark mode: the remote's Back closes the TV Browser, so every page has an on-screen Back button
+function backBtn(){if(APPMODE)return;var b=$('#bk');if(!b){b=document.createElement('div');b.id='bk';b.innerHTML='&#8249; Back';document.body.appendChild(b)}
+ b.style.display=!boot.on&&!P.open&&(V.onBack||S.page!=='home')?'block':'none'}
 function cur(){var row=V.rows[V.r];return row?row[Math.min(V.c[V.r]||0,row.length-1)]:null}
 function paint(){var f=app.querySelectorAll('.f');for(var i=0;i<f.length;i++)f[i].classList.remove('f');var e=cur();if(!e)return;e.classList.add('f');
  // keep the focused card in view: slide its track sideways and the row list up/down
@@ -159,24 +162,34 @@ function onKey(k){if(P.open){P.key(k);return true}
  else if(inK(k,KEY.BACK)){if(V.onBack)V.onBack();else if(S.page!=='home')go('home');else{try{window.close()}catch(e){}}}
  else return false;return true}
 document.addEventListener('keydown',function(ev){var k=ev.keyCode;if(needFull()&&!inK(k,KEY.BACK)){ev.preventDefault();goFull();return}
- if(k>=37&&k<=40)lockPtr.keyAt=Date.now();
+ if(k>=37&&k<=40)lockPtr.keyAt=Date.now();if(inK(k,KEY.BACK))trapBack.keyAt=Date.now();
  if(onKey(k))ev.preventDefault()},true);
 // TV Browser (bookmark): the remote's arrows move a mouse pointer, and the pointer at the top edge brings back the
 // address bar. Pointer lock hides the pointer and keeps it still; its movements become arrow presses instead.
 function lockPtr(){if(APPMODE||lockPtr.no||document.pointerLockElement)return;var d=document.documentElement;if(!d.requestPointerLock){lockPtr.no=true;report('pointerlock: not offered');return}
  try{var p=d.requestPointerLock();if(p&&p.then)p.then(null,function(e){report('pointerlock refused: '+e.message)})}catch(e){report('pointerlock threw: '+e.message)}}
 lockPtr.keyAt=0;
+function trapBack(){if(APPMODE||trapBack.on)return;trapBack.on=true;try{history.pushState({zf:1},'',location.href)}catch(e){report('pushState: '+e.message)}}
+window.addEventListener('popstate',function(){if(APPMODE||!trapBack.on)return;try{history.pushState({zf:1},'',location.href)}catch(e){}
+ var keyBack=Date.now()-(trapBack.keyAt||0)<500;report('popstate (back) key='+keyBack);if(!keyBack&&!boot.on)onKey(KEY.BACK[1])});
 if(!APPMODE)(function(){var ax=0,ay=0,STEP=60,logged=0;
  document.addEventListener('pointerlockchange',function(){report('pointerlock '+(document.pointerLockElement?'on':'off'));ax=ay=0});
  document.addEventListener('pointerlockerror',function(){report('pointerlock error')});
+ document.addEventListener('mousemove',function(){if(P.open&&!P.ctl&&!document.pointerLockElement)bump()},true);
  document.addEventListener('mousemove',function(e){if(!document.pointerLockElement||boot.on||typeof V==='undefined'||!V)return;
   if(Date.now()-lockPtr.keyAt<1000)return;   // arrows already arrive as keys: don't move twice
   var dx=e.movementX||0,dy=e.movementY||0;if(logged<6&&(dx||dy)){logged++;report('move '+dx+','+dy)}
   ax+=dx;ay+=dy;
   while(Math.abs(ax)>=STEP||Math.abs(ay)>=STEP){if(Math.abs(ax)>=Math.abs(ay)){onKey(ax>0?KEY.R:KEY.L);ax-=ax>0?STEP:-STEP;ay=0}else{onKey(ay>0?KEY.D:KEY.U);ay-=ay>0?STEP:-STEP;ax=0}}},true)})();
 
-document.addEventListener('click',function(ev){if(boot.on||typeof V==='undefined'||!V)return;if(needFull()){goFull()}lockPtr();ev.preventDefault();
- if(P.open){P.key(KEY.OK);return}
+document.addEventListener('click',function(ev){if(boot.on||typeof V==='undefined'||!V)return;if(needFull()){goFull()}
+ if(document.pointerLockElement){if(Date.now()-(lockPtr.clickAt||0)<350){lockPtr.no=true;document.exitPointerLock();report('pointerlock: given back by double OK');toast('Pointer back');return}lockPtr.clickAt=Date.now()}
+ lockPtr();trapBack();ev.preventDefault();
+ var pk=ev.target&&ev.target.closest&&ev.target.closest('[data-pk]');
+ if(ev.target&&ev.target.closest&&ev.target.closest('#bk')){onKey(KEY.BACK[1]);return}
+ if(P.open){if(pk){P.key(+pk.getAttribute('data-pk'));return}
+  var bar=ev.target&&ev.target.closest&&ev.target.closest('#player .bar');if(bar&&video.duration){var rc=bar.getBoundingClientRect();P.seekTo=-1;seekBy((ev.clientX-rc.left)/rc.width*video.duration-video.currentTime);return}
+  if(!P.ctl&&!video.paused){bump();return}P.key(KEY.OK);return}
  var el=!document.pointerLockElement&&ev.target&&ev.target.closest&&ev.target.closest('[data-r]');
  if(el)for(var r=0;r<V.rows.length;r++){var c=V.rows[r].indexOf(el);if(c>=0){V.r=r;V.c[r]=c;paint();break}}
  if(el&&el.tagName==='INPUT'){el.focus();return}act()},true);
@@ -270,24 +283,27 @@ function fileInfo(t,fileId){if(t.type==='movie'){for(var i=0;i<t.files.length;i+
 function playTitle(t,fileId,fromStart){
  if(P.starting)return;P.starting=true;setTimeout(function(){P.starting=false},2000);report('play '+fileId);token().then(function(tok){P.open=true;P.t=t;P.fileId=fileId;P.xray=false;P.next=null;P.count=-1;clearTimeout(P.countT);P.loading=true;
   var w=watchMap()[fileId];var start=!fromStart&&w&&!w.done&&w.pos>5000&&(!w.dur||w.pos<w.dur*0.95)?w.pos/1000:0;
-  video.style.display='block';pl.style.display='block';if(P.mse)P.mse.stop();P.err='';
+  video.style.display='block';pl.style.display='block';backBtn();if(P.mse)P.mse.stop();P.err='';
   P.mse=new ZPlayer(video,fileId,{drive:drive,start:start,report:report,onError:function(m){P.err='Can\'t play this file on the TV: '+m+'.'+(P.t.files&&P.t.files.length>1?' Try another version on the title page.':'');P.loading=false;drawP()}});video.play().catch(function(){});
   clearInterval(P.saveTick);P.saveTick=setInterval(function(){if(!video.paused&&video.duration)setProgress(P.fileId,t.id,video.currentTime*1000,video.duration*1000,false)},15000);
   clearInterval(P.jokeT);P.joke=JOKES[Math.floor(Math.random()*JOKES.length)];P.jokeT=setInterval(function(){P.joke=JOKES[Math.floor(Math.random()*JOKES.length)];drawP()},5000);
   // keep the address's sign-in fresh: Drive stops a stream when its hour-long token expires, so renew before then
   clearInterval(P.tokT);P.tokT=setInterval(function(){token(true).catch(function(e){report('token refresh: '+e.message)})},40*60000);
   bump();drawP();if(start>0)toast('Resumed from '+fmt(start))}).catch(function(e){report('cant play: '+e.message);toast('Can\'t play: '+e.message,5000)})}
+// Bookmark mode: buttons to click, since the remote's arrows only move the pointer there (data-pk = the key it stands for)
+function pbtns(e){if(APPMODE)return '';function b(k,t){return '<span class="pb" data-pk="'+k+'">'+t+'</span>'}
+ return '<div class="pbs">'+b(27,'&#8249; Back')+b(403,'&#8722;60 s')+b(37,'&#8722;10 s')+b(13,video.paused?'&#9654; Play':'&#10074;&#10074; Pause')+b(39,'+10 s')+b(404,'+60 s')+(e&&e.next?b(40,'Next episode &#9654;&#9654;'):'')+'</div>'}
 function fmt(s){s=Math.max(0,Math.floor(s));var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+(m<10?'0':''):'')+m+':'+(x<10?'0':'')+x}
 function bump(){P.ctl=true;clearTimeout(P.hideT);P.hideT=setTimeout(function(){if(!video.paused&&!P.xray&&P.count<0){P.ctl=false;drawP()}},3500);drawP()}
 function drawP(){if(!P.open)return;var t=P.t,info=fileInfo(t,P.fileId),e=t.type==='show'?findEp(t,P.fileId):null,d=video.duration||0,c=P.seekTo>=0?P.seekTo:video.currentTime||0;
  var buf=0;try{if(video.buffered.length)buf=video.buffered.end(video.buffered.length-1)}catch(x){}
  var h='';
  if(P.loading&&!P.err)h+='<div class="mid">Loading…<div class="joke">'+esc(P.joke||'')+'</div></div>';
- if(P.err)h+='<div class="msg">'+esc(P.err)+'<br><br><span style="color:#aaa">Press BACK to go back.</span></div>';
+ if(P.err)h+='<div class="msg">'+esc(P.err)+'<br><br><span style="color:#aaa">Press BACK to go back.</span>'+(APPMODE?'':'<div class="pbs"><span class="pb" data-pk="27">&#8249; Back</span></div>')+'</div>';
  if(P.ctl||video.paused){h+='<div class="top"><b>'+esc(t.title)+'</b><span>'+(e?esc('S'+e.ep.s+':E'+e.ep.e+' · '+e.ep.title):'')+'</span></div>';
-  h+='<div class="bot"><div class="tl"><span>'+fmt(c)+'</span><div class="bar"><u style="width:'+(d?Math.min(100,buf/d*100):0)+'%"></u><i style="width:'+(d?c/d*100:0)+'%"></i></div><span>-'+fmt(d-c)+'</span></div><div class="hint">OK play/pause   ◀ ▶ skip 10 s   ▲ X-Ray   '+(e?'▼ next episode   ':'')+'BACK exit   ·   RED −60 s   GREEN +60 s</div></div>'}
+  h+='<div class="bot"><div class="tl"><span>'+fmt(c)+'</span><div class="bar"><u style="width:'+(d?Math.min(100,buf/d*100):0)+'%"></u><i style="width:'+(d?c/d*100:0)+'%"></i></div><span>-'+fmt(d-c)+'</span></div><div class="hint">OK play/pause   ◀ ▶ skip 10 s   ▲ X-Ray   '+(e?'▼ next episode   ':'')+'BACK exit   ·   RED −60 s   GREEN +60 s</div>'+pbtns(e)+'</div>'}
  if(video.paused&&!P.loading&&P.seekTo<0&&P.xray!==false)h+=xrayHtml();
- if(P.count>=0&&P.next)h+='<div class="next">NEXT EPISODE<b>'+esc('S'+P.next.s+':E'+P.next.e+' · '+P.next.title)+'</b>Playing in '+P.count+'…  (OK now, BACK to stop)</div>';
+ if(P.count>=0&&P.next)h+='<div class="next">NEXT EPISODE<b>'+esc('S'+P.next.s+':E'+P.next.e+' · '+P.next.title)+'</b>Playing in '+P.count+'…  (OK now, BACK to stop)'+(APPMODE?'':'<div class="pbs"><span class="pb" data-pk="13">Play now</span><span class="pb" data-pk="27">Stop</span></div>')+'</div>';
  pl.innerHTML=h}
 video.addEventListener('playing',function(){if(P.loading)report('playing '+P.fileId+' at '+Math.round(video.currentTime));P.loading=false;P.err='';drawP()});
 ['loadstart','loadedmetadata','stalled','abort','emptied'].forEach(function(n){video.addEventListener(n,function(){if(P.open)report('video '+n+' '+P.fileId+' ready='+video.readyState+' net='+video.networkState+' src='+(video.currentSrc||'').split('/').slice(-2).join('/'))})});
@@ -299,7 +315,7 @@ video.addEventListener('error',function(){if(!P.open)return;var code=video.error
  P.err=code===4?'This TV can\'t play this file'+((info.ext||'')==='mkv'?' (its MKV format isn\'t supported by the TV\'s player)':'')+'. '+(P.t.files&&P.t.files.length>1?'Try one of the other versions on the title page. ':'')+'It plays on the Fire Stick and the phone.':'Playback stopped (error '+code+'). Check the connection and try again.';P.loading=false;drawP()});
 video.addEventListener('ended',function(){if(!P.open)return;setProgress(P.fileId,P.t.id,0,(video.duration||0)*1000,true);var e=P.t.type==='show'?findEp(P.t,P.fileId):null;
  if(e&&e.next){P.next=e.next;P.count=8;P.ctl=true;var tick=function(){P.count--;drawP();if(P.count<=0){P.count=-1;playTitle(P.t,P.next.id,true)}else P.countT=setTimeout(tick,1000)};P.countT=setTimeout(tick,1000);drawP()}else closePlayer()});
-function closePlayer(silent){if(!P.open)return;if(!silent&&video.duration)setProgress(P.fileId,P.t.id,video.currentTime*1000,video.duration*1000,false);P.open=false;if(P.mse){P.mse.stop();P.mse=null}clearInterval(P.saveTick);clearInterval(P.jokeT);clearInterval(P.tokT);clearTimeout(P.countT);video.pause();video.removeAttribute('src');try{video.load()}catch(e){}video.style.display='none';pl.style.display='none';pl.innerHTML='';P.err='';saveSync(true);build();
+function closePlayer(silent){if(!P.open)return;if(!silent&&video.duration)setProgress(P.fileId,P.t.id,video.currentTime*1000,video.duration*1000,false);P.open=false;if(P.mse){P.mse.stop();P.mse=null}clearInterval(P.saveTick);clearInterval(P.jokeT);clearInterval(P.tokT);clearTimeout(P.countT);video.pause();video.removeAttribute('src');try{video.load()}catch(e){}video.style.display='none';pl.style.display='none';pl.innerHTML='';P.err='';backBtn();saveSync(true);build();
  if(!silent){var t=P.t;if(V.onBack&&t&&!t.stream)openTitle(t.id);else go(S.page)}}
 function seekBy(s){var d=video.duration||0;if(P.seekTo<0)P.seekTo=video.currentTime;P.seekTo=Math.max(0,Math.min(d?d-2:1e9,P.seekTo+s));bump();clearTimeout(P.seekT);P.seekT=setTimeout(function(){video.currentTime=P.seekTo;P.seekTo=-1;video.play().catch(function(){});drawP()},650);drawP()}
 P.key=function(k){
@@ -399,7 +415,7 @@ function boot(){if(!needFull())return start();boot.on=true;
  app.innerHTML='<div class="link"><div class="logo"><span class="z">Z</span>FLIX</div><div class="fsgo">Press <b>OK</b> to start</div><p>Zflix will fill the whole screen.</p></div>';var h=$('#fshint');if(h)h.style.display='none';
  function go(){if(go.done)return;go.done=1;boot.on=false;document.removeEventListener('keydown',key,true);document.removeEventListener('click',click,true);clearTimeout(t);start()}
  function key(ev){var k=ev.keyCode;if(inK(k,KEY.BACK))return;ev.preventDefault();ev.stopPropagation();goFull();lockPtr();clearTimeout(t);t=setTimeout(go,1500)}
- function click(ev){ev.preventDefault();ev.stopPropagation();goFull();lockPtr();clearTimeout(t);t=setTimeout(go,1500)}
+ function click(ev){ev.preventDefault();ev.stopPropagation();goFull();lockPtr();trapBack();clearTimeout(t);t=setTimeout(go,1500)}
  var t=null;document.addEventListener('keydown',key,true);document.addEventListener('click',click,true);
  ['fullscreenchange','webkitfullscreenchange'].forEach(function(n){document.addEventListener(n,function once(){document.removeEventListener(n,once);if(isFull())go()})})}
 boot();

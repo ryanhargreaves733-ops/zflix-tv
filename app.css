@@ -103,3 +103,9 @@ body{position:relative;transform-origin:0 0;width:1280px;height:720px;overflow:h
 .settings p{color:#aaa;font-size:14px;margin:4px 0 14px}
 #fshint{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:var(--acc);color:#fff;padding:10px 26px;border-radius:24px;font-size:20px;z-index:60;display:none;box-shadow:0 4px 18px #000a}
 #toast{position:absolute;left:50%;bottom:36px;transform:translateX(-50%);background:#000d;padding:10px 20px;border-radius:20px;font-size:15px;z-index:50;display:none}
+#bk{position:absolute;left:24px;bottom:24px;z-index:20;display:none;background:var(--panel);color:#fff;border:2px solid #ffffff30;padding:10px 26px;border-radius:30px;font-size:20px;font-weight:700;box-shadow:0 4px 16px #000a}
+#bk:hover{background:var(--acc);border-color:var(--acc)}
+#player .pbs{display:flex;justify-content:center;gap:12px;margin-top:14px}
+#player .pb{pointer-events:auto;background:#ffffff22;border:2px solid #ffffff30;color:#fff;padding:10px 20px;border-radius:26px;font-size:18px;font-weight:700;white-space:nowrap}
+#player .pb:hover{background:var(--acc);border-color:var(--acc)}
+#player .bar{pointer-events:auto;height:10px;cursor:none}
