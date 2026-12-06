@@ -50,20 +50,19 @@ function applyTheme(){var t=THEMES[themeName()],r=document.documentElement.style
  document.body.style.background=bg}
 applyTheme();
 // ------------------------------------------------------------------ full screen when opened from the TV browser (a home-screen bookmark)
-// The browser only allows full screen after a button press, so the first press of any remote button switches it on.
+// The TV browser only allows full screen after a button press. So when Zflix is opened from a browser bookmark it shows
+// "Press OK for full screen", and that first press switches it on (and does nothing else). Opened as an app (from Home
+// Assistant, ?app=1) it is already full screen and shows no hint.
+var APPMODE=/[?&]app=1/.test(location.search);
 function isFull(){return !!(document.fullscreenElement||document.webkitFullscreenElement)}
-function goFull(){if(isFull()||goFull.no)return;var d=document.documentElement,f=d.requestFullscreen||d.webkitRequestFullscreen||d.webkitRequestFullScreen;if(!f){goFull.no=true;report('fullscreen: not offered by this browser');return}
- try{var p=f.call(d);if(p&&p.then)p.then(function(){report('fullscreen on '+innerWidth+'x'+innerHeight)},function(e){report('fullscreen refused: '+e.message)})}catch(e){report('fullscreen threw: '+e.message)}}
+function needFull(){return !APPMODE&&!isFull()&&!goFull.no}
+function goFull(){var d=document.documentElement,f=d.requestFullscreen||d.webkitRequestFullscreen||d.webkitRequestFullScreen;if(!f){goFull.no=true;fsHint();report('fullscreen: not offered by this browser');return}
+ try{var p=f.call(d);if(p&&p.then)p.then(null,function(e){report('fullscreen refused: '+e.message)})}catch(e){report('fullscreen threw: '+e.message)}}
+function fsHint(){var h=$('#fshint');if(!h){h=document.createElement('div');h.id='fshint';h.innerHTML='Press <b>OK</b> for full screen';document.body.appendChild(h)}h.style.display=needFull()?'block':'none'}
+['fullscreenchange','webkitfullscreenchange'].forEach(function(n){document.addEventListener(n,function(){fsHint();fit()})});
 // the layout is 1280×720; a browser window of another size gets it scaled to fit
 function fit(){var w=innerWidth,h=innerHeight,b=document.body.style;if(w===1280&&h===720){b.transform='';return}var k=Math.min(w/1280,h/720);b.transform='translate('+Math.round((w-1280*k)/2)+'px,'+Math.round((h-720*k)/2)+'px) scale('+k+')'}
-window.addEventListener('resize',fit);fit();
-// ?tile=install / ?tile=uninstall: add or remove the Zflix app on this TV (used for testing from Home Assistant)
-(function(){var m=/[?&]tile=(install|uninstall)/.exec(location.search);if(!m||typeof ZT==='undefined')return;setTimeout(function(){
- try{if(m[1]==='install'){var r=ZT.install();report('tile install ok: apps='+r.apps+' refreshed='+r.refreshed);toast('Zflix added to this TV\'s apps',6000)}else report('tile uninstall: '+ZT.uninstall())}catch(e){report('tile '+m[1]+' failed: '+e.message);toast(e.message,8000)}},2500)})();
-// what this TV allows here (browser tile vs app mode): sizes, full screen, and which Hisense app functions exist
-setTimeout(function(){try{var h=[];for(var k in window)if(/^(Hisense|HiUtils|hisense|vowOS|omi_)/i.test(k))h.push(k+':'+typeof window[k]);
- try{if(typeof HiUtils_createRequest==='function'){var rr=HiUtils_createRequest('fileRead',{path:'websdk/Appinfo.json',mode:6});var info='ret='+(rr&&rr.ret);try{var dj=JSON.parse(rr.msg);info+=' apps='+dj.AppInfo.length+' ids='+dj.AppInfo.map(function(a){return a.Id+'/'+a.Type}).join(',')}catch(x){info+=' msg='+String(rr&&rr.msg).slice(0,120)}report('registry read (read-only) '+info)}else report('registry: no HiUtils here')}catch(e){report('registry read threw '+e.message)}
- var hk=h.filter(function(x){return /install|file|write|request|app|launch|browser/i.test(x)});report('probe2 '+location.search+' '+hk.join(','));report('probe '+location.search+' win='+innerWidth+'x'+innerHeight+' scr='+screen.width+'x'+screen.height+' fsEnabled='+(document.fullscreenEnabled||document.webkitFullscreenEnabled)+' rf='+typeof document.documentElement.requestFullscreen+'/'+typeof document.documentElement.webkitRequestFullscreen+' hisense=['+h.join(',')+']')}catch(e){report('probe failed '+e.message)}},1500);
+window.addEventListener('resize',fit);fit();fsHint();
 function toast(m,ms){var t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(function(){t.style.display='none'},ms||2800)}
 
 // ------------------------------------------------------------------ Google sign-in + Drive
@@ -155,7 +154,7 @@ function paint(){var f=app.querySelectorAll('.f');for(var i=0;i<f.length;i++)f[i
 function move(dr,dc){if(!V.rows.length)return;if(dr){var n=V.r+dr;if(n<0||n>=V.rows.length)return;V.r=n}if(dc){var row=V.rows[V.r];var c=Math.min(V.c[V.r]||0,row.length-1)+dc;if(c<0||c>=row.length)return;V.c[V.r]=c}paint()}
 function act(){var e=cur();if(!e)return;var a=V.acts[e.getAttribute('data-a')];if(a)a(e)}
 
-document.addEventListener('keydown',function(ev){var k=ev.keyCode;if(!goFull.seen){goFull.seen=1;report('first key '+k+' full='+isFull())}if(!inK(k,KEY.BACK))goFull();
+document.addEventListener('keydown',function(ev){var k=ev.keyCode;if(needFull()&&!inK(k,KEY.BACK)){ev.preventDefault();goFull();return}
  if(P.open){P.key(k);ev.preventDefault();return}
  if(k===KEY.U){move(-1,0)}else if(k===KEY.D){move(1,0)}else if(k===KEY.L){move(0,-1)}else if(k===KEY.R){move(0,1)}else if(k===KEY.OK){act()}
  else if(inK(k,KEY.BACK)){if(V.onBack)V.onBack();else if(S.page!=='home')go('home');else{try{window.close()}catch(e){}}}
