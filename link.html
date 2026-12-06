@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Link Zflix on your TV</title>
+<style>
+ body{margin:0;background:#0b0b0b;color:#eee;font:17px/1.45 -apple-system,system-ui,sans-serif;display:flex;justify-content:center}
+ .w{max-width:420px;width:100%;padding:28px 22px}
+ .logo{font:900 34px/1 system-ui,sans-serif;letter-spacing:1px;margin-bottom:22px}.logo .z{color:#e50914}
+ h1{font-size:22px;margin:0 0 10px}p{color:#bbb;margin:0 0 16px}
+ input{width:100%;box-sizing:border-box;font:600 30px/1 ui-monospace,monospace;letter-spacing:4px;text-align:center;padding:14px;border-radius:8px;border:1px solid #444;background:#181818;color:#fff}
+ button{width:100%;margin-top:16px;padding:15px;font:700 18px system-ui,sans-serif;border:0;border-radius:8px;background:#e50914;color:#fff}
+ button:disabled{opacity:.5}.msg{margin-top:18px;color:#ddd}.err{color:#ff7b7b}.ok{color:#7be08a;font-size:20px;font-weight:700}
+</style>
+</head><body><div class="w">
+<div class="logo"><span class="z">Z</span>FLIX</div>
+<div id="v"></div>
+</div>
+<script src="config.js?v=1"></script>
+<script>
+'use strict';
+var v=document.getElementById('v');
+function b64url(buf){return btoa(String.fromCharCode.apply(null,new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function rnd(n){var a=new Uint8Array(n);crypto.getRandomValues(a);return b64url(a)}
+function sha(t){return crypto.subtle.digest('SHA-256',new TextEncoder().encode(t))}
+function hex(buf){var a=new Uint8Array(buf),s='';for(var i=0;i<a.length;i++)s+=('0'+a[i].toString(16)).slice(-2);return s}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+
+function ask(msg,cls){
+ v.innerHTML='<h1>Link your TV</h1><p>Type the 10-digit code shown on the TV, then sign in with the Google account that has the films.</p>'+
+  '<input id="c" inputmode="numeric" autocomplete="off" maxlength="11" placeholder="00000 00000">'+
+  '<button id="go">Sign in with Google</button>'+(msg?'<div class="msg '+(cls||'')+'">'+esc(msg)+'</div>':'');
+ var c=document.getElementById('c');var pre=new URLSearchParams(location.search).get('tv');if(pre)c.value=pre;
+ document.getElementById('go').onclick=function(){var code=c.value.replace(/\D/g,'');if(code.length!==10){ask('The code is 10 numbers. Check the TV.','err');return}
+  var verifier=rnd(48),state=rnd(16);
+  sessionStorage.setItem('zf_link',JSON.stringify({code:code,verifier:verifier,state:state}));
+  sha(verifier).then(function(h){
+   location.href='https://accounts.google.com/o/oauth2/v2/auth?'+new URLSearchParams({client_id:ZF.clientId,redirect_uri:ZF.redirect,response_type:'code',
+    scope:'https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.appdata',access_type:'offline',prompt:'consent',
+    code_challenge:b64url(h),code_challenge_method:'S256',state:state}).toString()})}}
+
+function back(q){
+ var saved=JSON.parse(sessionStorage.getItem('zf_link')||'null');history.replaceState(null,'',location.pathname);
+ if(q.get('error'))return ask(q.get('error')==='access_denied'?'Sign-in was cancelled.':'Google said: '+q.get('error'),'err');
+ if(!saved||saved.state!==q.get('state'))return ask('That sign-in had expired. Try again.','err');
+ sessionStorage.removeItem('zf_link');
+ v.innerHTML='<h1>Sending to your TV…</h1>';
+ var payload=JSON.stringify({v:1,clientId:ZF.clientId,clientSecret:ZF.clientSecret,authCode:q.get('code'),verifier:saved.verifier,redirect:ZF.redirect,settings:{}});
+ Promise.all([sha('zflix-link:'+saved.code),sha('zflix-topic:'+saved.code)]).then(function(k){
+  var iv=crypto.getRandomValues(new Uint8Array(12)),topic='zflix-'+hex(k[1]).slice(0,24);
+  return crypto.subtle.importKey('raw',k[0],'AES-GCM',false,['encrypt']).then(function(key){return crypto.subtle.encrypt({name:'AES-GCM',iv:iv},key,new TextEncoder().encode(payload))}).then(function(ct){
+   var all=new Uint8Array(12+ct.byteLength);all.set(iv,0);all.set(new Uint8Array(ct),12);
+   return fetch('https://ntfy.sh/'+topic,{method:'POST',body:btoa(String.fromCharCode.apply(null,all))})})}).then(function(r){
+  if(!r.ok)throw new Error('the relay answered '+r.status);
+  v.innerHTML='<div class="ok">Done ✓</div><p style="margin-top:10px">Look at the TV: Zflix signs in by itself in a few seconds. You can close this page.</p>'}).catch(function(e){ask('Couldn\'t reach the TV: '+e.message+'. Try again.','err')})}
+
+var q=new URLSearchParams(location.search);if(q.get('code')||q.get('error'))back(q);else ask();
+</script>
+</body></html>

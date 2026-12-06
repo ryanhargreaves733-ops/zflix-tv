@@ -1,0 +1,287 @@
+/*
+ * Zflix for Hisense VIDAA. A plain web app that runs as a home-screen tile in the TV's own app engine (Chrome 111
+ * class, 1280×720 CSS pixels), driven entirely by the remote. No server: it talks straight to Google Drive and TMDB.
+ *  - Sign-in: the TV shows a 10-digit code; the Zflix phone app signs in to Google and sends the result here sealed
+ *    with that code (AES-GCM, same scheme as the Fire TV link) through the ntfy.sh relay, which only sees ciphertext.
+ *  - Library: the phone/Fire TV apps keep a copy of the scanned library + TMDB data in the account's hidden app storage
+ *    ("zflix-library.json"); this app reads it, so it needs no scanner of its own.
+ *  - Watch state, profiles and My List come from the same synced file the other apps use ("zflix-sync.json").
+ *  - Playback: the TV's own player streams the file from Drive. It plays MP4 and many MKVs; files it can't open say so.
+ */
+'use strict';
+var API='https://www.googleapis.com/drive/v3/',UP='https://www.googleapis.com/upload/drive/v3/files/',TM='https://api.themoviedb.org/3/',IMG='https://image.tmdb.org/t/p/';
+var KEY={L:37,U:38,R:39,D:40,OK:13,BACK:[8,27,461,10009,166],PLAY:[415,250,179],PAUSE:[19],PP:[10252,463],FF:[417,228],RW:[412,227],STOP:[413],RED:403,GREEN:404,YELLOW:405,BLUE:406};
+function inK(k,list){return list.indexOf(k)>=0}
+var S={auth:get('auth')||null,lib:null,libFile:null,sync:null,syncFile:null,pid:get('pid')||'',titles:[],byId:{},page:'home',dirty:false,stream:[]};
+function get(k){try{return JSON.parse(localStorage.getItem('zf_'+k))}catch(e){return null}}
+function put(k,v){try{localStorage.setItem('zf_'+k,JSON.stringify(v))}catch(e){}}
+function $(s,r){return (r||document).querySelector(s)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+var app=$('#app'),video=$('#video'),pl=$('#player');
+// Playback: Google refuses a sign-in inside a video address, so the player asks for v/<file> and the service worker
+// (sw.js, running inside this TV's browser) fetches it from Drive with the sign-in header. No server in between.
+var SWP=null;
+function swReady(){if(SWP)return SWP;
+ if(!('serviceWorker' in navigator))return Promise.reject(new Error('this TV\'s browser can\'t run the Zflix player helper'));
+ navigator.serviceWorker.addEventListener('message',function(e){if(!e.data||e.data.type!=='zf-token'||!e.ports[0])return;var port=e.ports[0];
+  token(e.data.force).then(function(t){port.postMessage({t:t})}).catch(function(err){port.postMessage({err:err.message})})});
+ SWP=navigator.serviceWorker.register('sw.js').then(function(){return navigator.serviceWorker.ready}).then(function(){
+  if(navigator.serviceWorker.controller)return;
+  return new Promise(function(res){navigator.serviceWorker.addEventListener('controllerchange',res);setTimeout(res,4000)})}).then(function(){
+  if(!navigator.serviceWorker.controller)throw new Error('the player helper didn\'t start. Close Zflix and open it again')});
+ SWP.catch(function(){SWP=null});return SWP}
+function giveToken(tok){var c=navigator.serviceWorker&&navigator.serviceWorker.controller;if(c)c.postMessage({t:tok});return tok}
+function report(msg){try{console.log('zflix: '+msg)}catch(e){}}
+function toast(m,ms){var t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(function(){t.style.display='none'},ms||2800)}
+
+// ------------------------------------------------------------------ Google sign-in + Drive
+function token(force){
+ var a=S.auth;if(!a)return Promise.reject(new Error('Not linked'));
+ if(!force&&a.access&&Date.now()<a.exp-90000)return Promise.resolve(a.access);
+ var body='client_id='+encodeURIComponent(a.clientId)+'&client_secret='+encodeURIComponent(a.clientSecret)+'&refresh_token='+encodeURIComponent(a.refresh)+'&grant_type=refresh_token';
+ return fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body}).then(function(r){return r.json().then(function(j){
+  if(!r.ok){if(j.error==='invalid_grant'){S.auth=null;put('auth',null);showLink('Google ended this TV\'s sign-in. Link it again from the phone.');}throw new Error(j.error_description||j.error||'Sign-in failed')}
+  a.access=j.access_token;a.exp=Date.now()+(j.expires_in||3600)*1000;put('auth',a);return a.access})})}
+function drive(path,opts,again){opts=opts||{};return token(again).then(function(t){var h=opts.headers||{};h.Authorization='Bearer '+t;opts.headers=h;return fetch(path.indexOf('http')===0?path:API+path,opts)}).then(function(r){if(r.status===401&&!again)return drive(path,opts,true);return r})}
+function appFile(name){return drive('files?spaces=appDataFolder&pageSize=5&fields=files(id,modifiedTime)&q='+encodeURIComponent("name='"+name+"'")).then(function(r){return r.json()}).then(function(j){return (j.files||[])[0]||null})}
+function readFile(id){return drive('files/'+id+'?alt=media').then(function(r){if(!r.ok)throw new Error('Drive '+r.status);return r.json()})}
+
+// ------------------------------------------------------------------ linking (code on screen, sign-in from the phone)
+function hex(buf){var a=new Uint8Array(buf),s='';for(var i=0;i<a.length;i++)s+=('0'+a[i].toString(16)).slice(-2);return s}
+function sha(text){return crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))}
+function openSeal(code,sealed){var raw=Uint8Array.from(atob(sealed.replace(/\s+/g,'')),function(c){return c.charCodeAt(0)});
+ return sha('zflix-link:'+code).then(function(k){return crypto.subtle.importKey('raw',k,'AES-GCM',false,['decrypt'])}).then(function(key){return crypto.subtle.decrypt({name:'AES-GCM',iv:raw.slice(0,12)},key,raw.slice(12))}).then(function(p){return new TextDecoder().decode(p)})}
+var es=null;
+function showLink(msg){
+ closePlayer(true);if(es){es.close();es=null}
+ var d=new Uint32Array(3);crypto.getRandomValues(d);var code=(String(d[0]%100000).padStart(5,'0')+String(d[1]%100000).padStart(5,'0'));
+ app.innerHTML='<div class="link"><div class="logo"><span class="z">Z</span>FLIX</div><h2>'+esc(msg||'Link this TV to your Google Drive')+'</h2><p><b>iPhone or any phone:</b> open <b>'+esc(ZF.linkPage)+'</b> in the browser and type this code.<br><b>Android:</b> Zflix → Settings → <b>Watch on a Hisense TV (VIDAA)</b>, type this code and tap Link.</p><div class="code">'+code.slice(0,5)+' '+code.slice(5)+'</div><p id="lst">Waiting for your phone…</p></div>';
+ V={rows:[],r:0,c:[]};
+ sha('zflix-topic:'+code).then(function(h){var topic='zflix-'+hex(h).slice(0,24);es=new EventSource('https://ntfy.sh/'+topic+'/sse?since=15m');
+  es.onmessage=function(e){var m;try{m=JSON.parse(e.data)}catch(x){return}if(m.event!=='message'||!m.message)return;$('#lst')&&($('#lst').textContent='Got it — signing in…');
+   openSeal(code,m.message).then(function(txt){var p=JSON.parse(txt);
+    var body='code='+encodeURIComponent(p.authCode)+'&client_id='+encodeURIComponent(p.clientId)+'&client_secret='+encodeURIComponent(p.clientSecret)+'&redirect_uri='+encodeURIComponent(p.redirect)+'&grant_type=authorization_code&code_verifier='+encodeURIComponent(p.verifier);
+    return fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body}).then(function(r){return r.json().then(function(j){if(!r.ok||!j.refresh_token)throw new Error(j.error_description||j.error||'Google did not return a sign-in');
+     S.auth={clientId:p.clientId,clientSecret:p.clientSecret,refresh:j.refresh_token,access:j.access_token,exp:Date.now()+(j.expires_in||3600)*1000,account:p.account,settings:p.settings||{}};put('auth',S.auth);es.close();es=null;start()})})
+   }).catch(function(err){$('#lst')&&($('#lst').textContent='That didn\'t work: '+err.message+'. Try linking again.')})};
+  es.onerror=function(){$('#lst')&&($('#lst').textContent='Waiting for your phone… (reconnecting)')}});
+}
+
+// ------------------------------------------------------------------ library
+function metaFor(x){var m=S.lib.matches||{};var mm=m['id:'+x.id]||m[x.key];if(!mm||mm.none)return null;return (S.lib.meta||{})[(mm.type==='movie'?'m':'t')+mm.id]||null}
+function watchMap(){var w=S.sync&&S.sync.watch&&S.sync.watch[S.pid];return w||{}}
+function img(path,size){return path?IMG+size+path:''}
+function build(){
+ var lib=S.lib.library||{},w=watchMap(),T=[],byId={};
+ (lib.movies||[]).forEach(function(x){var m=metaFor(x);var files=(x.files||[]).slice();if(!files.length)return;
+  // the TV's player is happiest with MP4, so prefer it when there's a choice
+  files.sort(function(a,b){return (b.ext==='mp4')-(a.ext==='mp4')||(b.size||0)-(a.size||0)});
+  var t=base(x,m,'movie');t.files=files;var best=null,bid=files[0].id;files.forEach(function(f){var p=w[f.id];if(p&&!p.gone&&(!best||p.at>best.at)){best=p;bid=f.id}});
+  t.play=bid;if(best){t.lastAt=best.at;t.done=!!best.done;t.pos=best.pos||0;t.dur=best.dur||0;if(!t.done&&t.pos>30000){t.started=true;t.prog=t.dur?Math.min(1,t.pos/t.dur):.05}}
+  T.push(t);byId[t.id]=t});
+ (lib.shows||[]).forEach(function(x){var m=metaFor(x);var t=base(x,m,'show');var ms=m&&m.seasons||{};var flat=[];
+  t.seasons=(x.seasons||[]).map(function(se){var sm=ms[String(se.n)]||{},em=sm.episodes||{};return {n:se.n,name:sm.name||se.name||('Season '+se.n),eps:(se.episodes||[]).map(function(e){var x2=em[String(e.e)]||{};var p=w[e.id];var ep={id:e.id,s:se.n,e:e.e,title:x2.name||e.title||('Episode '+e.e),ov:x2.overview||'',still:x2.still?img(x2.still,'w300'):'',ext:e.ext,pos:p&&p.pos||0,dur:p&&p.dur||0,at:p&&p.at||0,done:!!(p&&p.done)};flat.push(ep);return ep})}}).filter(function(s){return s.eps.length});
+  if(!flat.length)return;var last=null;flat.forEach(function(e){if(e.at&&(!last||e.at>last.at))last=e});
+  var next=flat[0];if(last){t.lastAt=last.at;if(!last.done)next=last;else{var i=flat.indexOf(last);next=flat[i+1]||null}}
+  t.flat=flat;t.next=next;t.started=!!(last&&next);t.done=!!(last&&!next);if(next){t.play=next.id;t.label=(next.pos>30000&&!next.done?'Resume':'Play')+' S'+next.s+':E'+next.e;t.prog=next.dur&&next.pos?Math.min(1,next.pos/next.dur):0}else{t.play=flat[0].id;t.label='Watch again'}
+  T.push(t);byId[t.id]=t});
+ S.titles=T;S.byId=byId;
+ var list=S.sync&&S.sync.lists&&S.sync.lists[S.pid]||{};T.forEach(function(t){var l=list[t.id];t.inList=!!(l&&l.on)});
+}
+function base(x,m,type){return {id:x.id,type:type,raw:x,meta:m,title:m&&m.title||x.title,year:m&&m.year||x.year||0,overview:m&&m.overview||'',genres:m&&m.genres||[],rating:m&&m.vote||0,cert:m&&m.cert||'',runtime:m&&m.runtime||0,cast:m&&m.cast||[],director:m&&(m.director||m.creator)||'',poster:m&&m.poster?img(m.poster,'w342'):'',backdrop:m&&m.backdrop?img(m.backdrop,'w780'):'',added:x.added||0,quality:x.quality||'',collection:x.collection&&x.collection.name||'',label:'Play'}}
+
+function rowsFor(page){
+ var T=S.titles,rows=[],pool=page==='movies'?T.filter(function(t){return t.type==='movie'}):page==='tv'?T.filter(function(t){return t.type==='show'}):T;
+ function by(k,dir){return function(a,b){return dir*((a[k]>b[k])-(a[k]<b[k]))}}
+ if(page==='collections'){var c={};T.forEach(function(t){if(t.collection)(c[t.collection]=c[t.collection]||[]).push(t)});Object.keys(c).sort().forEach(function(k){if(c[k].length>=2)rows.push({title:k,items:c[k].sort(by('year',1))})});return rows}
+ var cont=pool.filter(function(t){return t.started&&!t.done}).sort(by('lastAt',-1));if(cont.length)rows.push({title:'Continue watching',items:cont});
+ var lst=pool.filter(function(t){return t.inList});if(lst.length)rows.push({title:'My List',items:lst});
+ rows.push({title:'Recently added',items:pool.slice().sort(by('added',-1)).slice(0,30)});
+ if(page==='home'){var tv=T.filter(function(t){return t.type==='show'});if(tv.length)rows.push({title:'TV shows',items:tv.sort(by('title',1))});
+  S.stream.forEach(function(r){rows.push(r)})}
+ var g={};pool.forEach(function(t){t.genres.forEach(function(x){(g[x]=g[x]||[]).push(t)})});
+ Object.keys(g).sort(function(a,b){return g[b].length-g[a].length}).filter(function(k){return g[k].length>=4}).slice(0,page==='home'?6:12).forEach(function(k){rows.push({title:k,items:g[k].sort(by('rating',-1))})});
+ rows.push({title:page==='tv'?'All shows A–Z':'All movies A–Z',items:(page==='home'?T.filter(function(t){return t.type==='movie'}):pool).slice().sort(by('title',1))});
+ var again=pool.filter(function(t){return t.done});if(again.length)rows.push({title:'Watch it again',items:again.sort(by('lastAt',-1))});
+ return rows.filter(function(r){return r.items.length});
+}
+
+// ------------------------------------------------------------------ remote-driven focus
+// The current view registers rows of focusable elements (data-r/data-c in the markup) with an action each.
+var V={rows:[],r:0,c:[],acts:{},onBack:null,onMove:null};
+function mount(html,acts,opts){opts=opts||{};app.innerHTML=html;V={rows:[],r:opts.r||0,c:[],acts:acts||{},onBack:opts.onBack||null,onMove:opts.onMove||null};
+ var els=app.querySelectorAll('[data-r]');for(var i=0;i<els.length;i++){var e=els[i],r=+e.getAttribute('data-r'),c=+e.getAttribute('data-c');(V.rows[r]=V.rows[r]||[])[c]=e}
+ V.rows=V.rows.filter(function(x){return x&&x.length});V.c=V.rows.map(function(){return 0});if(opts.c!=null)V.c[V.r]=opts.c;paint()}
+function cur(){var row=V.rows[V.r];return row?row[Math.min(V.c[V.r]||0,row.length-1)]:null}
+function paint(){var f=app.querySelectorAll('.f');for(var i=0;i<f.length;i++)f[i].classList.remove('f');var e=cur();if(!e)return;e.classList.add('f');
+ // keep the focused card in view: slide its track sideways and the row list up/down
+ var track=e.closest('.track');if(track){var x=Math.max(0,e.offsetLeft-160);track.style.transform='translateX('+(-x)+'px)'}
+ var rin=e.closest('.rowsin');if(rin){var row=e.closest('.row');rin.style.transform='translateY('+(-Math.max(0,row.offsetTop-10))+'px)'}
+ var gin=e.closest('.gin');if(gin){gin.style.transform='translateY('+(-Math.max(0,e.offsetTop-20))+'px)'}
+ var eps=e.closest('.epsin');if(eps){eps.style.transform='translateY('+(-Math.max(0,e.offsetTop-20))+'px)'}
+ if(V.onMove)V.onMove(e)}
+function move(dr,dc){if(!V.rows.length)return;if(dr){var n=V.r+dr;if(n<0||n>=V.rows.length)return;V.r=n}if(dc){var row=V.rows[V.r];var c=Math.min(V.c[V.r]||0,row.length-1)+dc;if(c<0||c>=row.length)return;V.c[V.r]=c}paint()}
+function act(){var e=cur();if(!e)return;var a=V.acts[e.getAttribute('data-a')];if(a)a(e)}
+
+document.addEventListener('keydown',function(ev){var k=ev.keyCode;
+ if(P.open){P.key(k);ev.preventDefault();return}
+ if(k===KEY.U){move(-1,0)}else if(k===KEY.D){move(1,0)}else if(k===KEY.L){move(0,-1)}else if(k===KEY.R){move(0,1)}else if(k===KEY.OK){act()}
+ else if(inK(k,KEY.BACK)){if(V.onBack)V.onBack();else if(S.page!=='home')go('home');else{try{window.close()}catch(e){}}}
+ else return;ev.preventDefault()},true);
+
+// ------------------------------------------------------------------ pages
+var PAGES=[['home','Home'],['movies','Movies'],['tv','TV Shows'],['collections','Collections'],['search','Search'],['settings','Settings']];
+function navHtml(){return '<div class="nav"><div class="logo"><span class="z">Z</span>FLIX</div>'+PAGES.map(function(p,i){return '<div class="t'+(S.page===p[0]?' on':'')+'" data-r="0" data-c="'+i+'" data-a="nav'+i+'">'+p[1]+'</div>'}).join('')+'<div class="st">'+esc(prof().name||'')+'</div></div>'}
+function navActs(a){PAGES.forEach(function(p,i){a['nav'+i]=function(){go(p[0])}});return a}
+function prof(){var p=S.sync&&S.sync.profiles&&S.sync.profiles[S.pid];return p||{}}
+function card(t,r,c,tag){var bar=t.prog?'<i class="bar" style="width:'+Math.round(t.prog*100)+'%"></i>':'';return '<div class="card" data-r="'+r+'" data-c="'+c+'" data-a="open" data-id="'+esc(t.id)+'">'+(t.poster?'<img src="'+esc(t.poster)+'" alt="">':'<div class="nm">'+esc(t.title)+'</div>')+(tag?'<span class="tag">'+esc(tag)+'</span>':'')+bar+'</div>'}
+function go(page){S.page=page;if(page==='search')return showSearch();if(page==='settings')return showSettings();showRows(page)}
+function showRows(page){
+ var rows=rowsFor(page),feat=null;
+ var html=navHtml()+'<div class="bill" id="bill"></div><div class="rows'+(page==='collections'?' full':'')+'"><div class="rowsin">'+rows.map(function(r,i){return '<div class="row"><h2>'+esc(r.title)+'</h2><div class="track">'+r.items.slice(0,60).map(function(t,j){return card(t,i+1,j,t.stream?t.svc:'')}).join('')+'</div></div>'}).join('')+'</div></div>';
+ var acts=navActs({open:function(e){openTitle(e.getAttribute('data-id'))}});
+ mount(html,acts,{r:rows.length?1:0,onMove:function(e){var t=S.byId[e.getAttribute('data-id')];if(t&&page!=='collections')billboard(t)}});
+ if(!rows.length)$('#bill').innerHTML='<div class="in"><h1>Your library is empty</h1><p>Open Zflix on your phone and refresh the library.</p></div>';
+}
+function billboard(t){var b=$('#bill');if(!b)return;b.innerHTML=(t.backdrop?'<img src="'+esc(t.backdrop)+'" alt="">':'')+'<div class="in"><h1>'+esc(t.title)+'</h1><div class="m">'+esc(metaLine(t))+'</div><p>'+esc(t.overview)+'</p></div>'}
+function metaLine(t){var a=[];if(t.rating)a.push('★ '+(+t.rating).toFixed(1));if(t.year)a.push(t.year);if(t.type==='show'&&t.seasons)a.push(t.seasons.length+(t.seasons.length===1?' season':' seasons'));else if(t.runtime)a.push(Math.floor(t.runtime/60)+'h '+t.runtime%60+'m');if(t.cert)a.push(t.cert);if(t.quality)a.push(t.quality);if(t.genres.length)a.push(t.genres.slice(0,3).join(' · '));if(t.stream)a.push(t.svc);return a.join('   ')}
+
+// ---- title page
+function openTitle(id){var t=S.byId[id];if(!t)return;var back=S.page;
+ if(t.stream)return streamPage(t,back);
+ var season=t.next?t.next.s:(t.seasons?t.seasons[0].n:0);
+ function draw(){var r=0,acts={},html='<div class="detail">'+(t.backdrop?'<img class="bg" src="'+esc(t.backdrop)+'" alt="">':'')+'<div class="in"><h1>'+esc(t.title)+'</h1><div class="m">'+esc(metaLine(t))+'</div><p class="ov">'+esc(t.overview)+'</p>';
+  var facts=[];if(t.cast.length)facts.push('Cast: '+t.cast.slice(0,4).map(function(c){return c.name}).join(', '));if(t.director)facts.push((t.type==='show'?'Created by: ':'Director: ')+t.director);if(facts.length)html+='<div class="facts">'+esc(facts.join('     '))+'</div>';
+  var b=['<div class="btn" data-r="'+r+'" data-c="0" data-a="play">▶  '+esc(t.type==='movie'?(t.started?'Resume':t.done?'Play again':'Play'):t.label)+'</div>'];acts.play=function(){playTitle(t,t.play)};
+  b.push('<div class="btn" data-r="'+r+'" data-c="1" data-a="list">'+(t.inList?'✓ My List':'+ My List')+'</div>');acts.list=function(){toggleList(t);draw()};
+  if(t.type==='movie'&&t.started){b.push('<div class="btn" data-r="'+r+'" data-c="2" data-a="over">Start over</div>');acts.over=function(){playTitle(t,t.play,true)}}
+  html+='<div class="btns">'+b.join('')+'</div>';r++;
+  if(t.type==='movie'&&t.files.length>1){html+='<div class="sec">VERSIONS IN YOUR DRIVE</div><div class="btns">'+t.files.map(function(f,i){acts['v'+i]=function(){playTitle(t,f.id)};return '<div class="btn" data-r="'+r+'" data-c="'+i+'" data-a="v'+i+'">'+esc((f.quality||'Video')+(f.hdr?' HDR':'')+' · '+(f.ext||'').toUpperCase()+' · '+((f.size||0)/1073741824).toFixed(1)+' GB')+'</div>'}).join('')+'</div>';r++}
+  if(t.meta&&t.meta.id)html+='<div class="sec">WHERE TO WATCH</div><div class="wopts" id="wo"><span style="color:#888;font-size:13px">Checking the streaming services…</span></div>';
+  html+='</div>';
+  if(t.type==='show'){var se=t.seasons.filter(function(s){return s.n===season})[0]||t.seasons[0];
+   html+='<div class="eps"><div class="btns" style="margin:0 0 8px">'+t.seasons.map(function(s,i){acts['s'+i]=function(){season=s.n;draw();V.r=r;paint()};return '<div class="btn" data-r="'+r+'" data-c="'+i+'" data-a="s'+i+'">'+esc(s.name)+'</div>'}).join('')+'</div><div class="epsin" style="transition:transform .2s">';r++;
+   se.eps.forEach(function(e,i){acts['e'+i]=function(){playTitle(t,e.id)};var st=e.done?'✓ Watched · ':e.pos>30000?'Resume at '+Math.floor(e.pos/60000)+' min · ':'';html+='<div class="ep" data-r="'+(r+i)+'" data-c="0" data-a="e'+i+'">'+(e.still?'<img src="'+esc(e.still)+'" alt="">':'<img alt="">')+'<div><b>'+e.e+'.  '+esc(e.title)+'</b><small>'+esc(st+e.ov)+'</small></div></div>'});
+   html+='</div></div>'}
+  html+='</div>';mount(html,acts,{onBack:function(){go(back)}});fitEps();
+  if(t.meta&&t.meta.id)whereToWatch(t.meta.type==='movie'?'movie':'tv',t.meta.id,true)}
+ draw()}
+function toggleList(t){t.inList=!t.inList;if(!S.sync)return;var L=S.sync.lists=S.sync.lists||{};var l=L[S.pid]=L[S.pid]||{};l[t.id]={on:t.inList,at:Date.now()};saveSync(true)}
+
+// ---- the services' titles + where to watch (TMDB, the user's own key)
+function tmdbKey(){return S.auth&&S.auth.settings&&S.auth.settings.tmdbKey||S.lib&&S.lib.settings&&S.lib.settings.tmdbKey||''}
+function tmdb(path,q){var k=tmdbKey();if(!k)return Promise.reject(new Error('No TMDB key'));return fetch(TM+path+'?api_key='+encodeURIComponent(k)+'&language=en-GB'+(q?'&'+q:'')).then(function(r){return r.json()})}
+var SERVICES=[[8,'Netflix'],[9,'Prime Video'],[337,'Disney+'],[531,'Paramount+'],[350,'Apple TV+'],[39,'NOW']];
+function loadStreaming(){if(!tmdbKey())return;var owned={};S.titles.forEach(function(t){if(t.meta)owned[(t.meta.type==='movie'?'movie':'tv')+t.meta.id]=1});
+ var jobs=SERVICES.map(function(s){return Promise.all(['movie','tv'].map(function(type){return tmdb('discover/'+type,'with_watch_providers='+s[0]+'&watch_region=GB&with_watch_monetization_types=flatrate%7Cfree%7Cads&sort_by=popularity.desc').then(function(j){return (j.results||[]).map(function(x){x.media=type;return x})}).catch(function(){return []})})).then(function(two){var out=[],a=two[0],b=two[1];for(var i=0;i<Math.max(a.length,b.length);i++){if(a[i])out.push(a[i]);if(b[i])out.push(b[i])}
+   var items=out.filter(function(x){return x.poster_path&&!owned[x.media+x.id]}).slice(0,24).map(function(x){var id='s:'+x.media+':'+x.id;var t=S.byId[id]||{id:id,stream:true,type:x.media==='movie'?'movie':'show',tmdb:x.id,media:x.media,title:x.title||x.name,year:(x.release_date||x.first_air_date||'').slice(0,4),overview:x.overview,rating:x.vote_average,genres:[],cast:[],poster:img(x.poster_path,'w342'),backdrop:x.backdrop_path?img(x.backdrop_path,'w780'):'',svc:s[1]};S.byId[id]=t;return t});
+   return items.length?{title:'Popular on '+s[1],items:items}:null})});
+ Promise.all(jobs).then(function(rows){S.stream=rows.filter(Boolean);if(!P.open&&S.page==='home'&&!V.onBack)showRows('home')})}
+function streamPage(t,back){var html='<div class="detail">'+(t.backdrop?'<img class="bg" src="'+esc(t.backdrop)+'" alt="">':'')+'<div class="in"><h1>'+esc(t.title)+'</h1><div class="m">'+esc(metaLine(t))+'</div><p class="ov">'+esc(t.overview||'')+'</p><div class="sec">WHERE TO WATCH</div><div class="wopts" id="wo"><span style="color:#888;font-size:13px">Checking…</span></div><p style="margin-top:16px;color:#999;font-size:14px">To get it in Zflix, use Request on your phone or Fire Stick.</p></div></div>';
+ mount(html,{},{onBack:function(){go(back)}});whereToWatch(t.media,t.tmdb,false)}
+// the episode list starts under the title's details, which grow when the streaming services arrive
+function fitEps(){var i=$('.detail .in'),e=$('.detail .eps');if(i&&e)e.style.top=Math.max(330,i.offsetTop+i.offsetHeight+8)+'px'}
+function whereToWatch(type,id,own){tmdb(type+'/'+id+'/watch/providers').then(function(j){var gb=j.results&&j.results.GB||{};var el=$('#wo');if(!el)return;var html=own?'<div class="wopt"><span class="z">Z</span><div><b>Zflix</b><small>In your library</small></div></div>':'';var seen={};
+ [['flatrate','Included',''],['free','Free',''],['ads','Free with ads',''],['rent','Rent','r'],['buy','Buy','r']].forEach(function(k){(gb[k[0]]||[]).forEach(function(p){var key=p.provider_name+(k[2]?k[0]:'');if(seen[key])return;seen[key]=1;var addon=k[0]==='flatrate'&&/channel/i.test(p.provider_name);html+='<div class="wopt"><img src="'+img(p.logo_path,'w92')+'" alt=""><div><b>'+esc(p.provider_name)+'</b><small class="'+(addon?'a':k[2])+'">'+(addon?'Paid add-on':k[1])+'</small></div></div>'})});
+ el.innerHTML=html||'<span style="color:#888;font-size:13px">Not streaming in the UK right now.</span>';fitEps()}).catch(function(){var el=$('#wo');if(el)el.innerHTML='';fitEps()})}
+
+// ---- search + settings
+function showSearch(){var acts=navActs({open:function(e){openTitle(e.getAttribute('data-id'))},q:function(){var i=$('#q');i.focus()}});
+ mount(navHtml()+'<div class="search"><input id="q" placeholder="Search your library" data-r="1" data-c="0" data-a="q"><span id="qn"></span></div><div class="grid"><div class="gin" id="res"></div></div>',acts,{r:1,onBack:function(){go('home')}});
+ var inp=$('#q');inp.addEventListener('input',function onq(){inp=this;var q=inp.value.trim().toLowerCase();var res=q.length<2?[]:S.titles.concat(Object.keys(S.byId).map(function(k){return S.byId[k]}).filter(function(t){return t.stream})).filter(function(t){return (t.title+' '+t.year+' '+t.genres.join(' ')+' '+t.cast.map(function(c){return c.name}).join(' ')).toLowerCase().indexOf(q)>=0}).slice(0,40);
+  $('#qn').textContent=q.length<2?'':res.length+' results';$('#res').innerHTML=res.map(function(t,i){return card(t,2+Math.floor(i/9),i%9,t.stream?t.svc:'')}).join('');var keep=V.r;mount(app.innerHTML,acts,{r:keep,onBack:function(){go('home')}});var i2=$('#q');i2.value=inp.value;i2.addEventListener('input',onq);if(V.r===1)i2.focus()})}
+function showSettings(){var ps=S.sync&&S.sync.profiles||{};var ids=Object.keys(ps).filter(function(k){return !ps[k].deleted});var acts=navActs({});
+ var html=navHtml()+'<div class="settings"><h1>Settings</h1><p>Linked to '+esc(S.auth&&S.auth.account||'')+'. Library copy from your phone: '+(S.lib&&S.lib.at?new Date(S.lib.at).toLocaleString('en-GB'):'—')+'.</p><div class="sec">WHO\'S WATCHING</div><div class="btns">'+ids.map(function(id,i){acts['p'+i]=function(){S.pid=id;put('pid',id);build();toast('Watching as '+(ps[id].name||''));go('home')};return '<div class="btn" data-r="1" data-c="'+i+'" data-a="p'+i+'">'+(id===S.pid?'● ':'')+esc((ps[id].avatar?ps[id].avatar+' ':'')+(ps[id].name||'Profile'))+'</div>'}).join('')+'</div>'
+  +'<div class="sec">LIBRARY</div><div class="btns"><div class="btn" data-r="2" data-c="0" data-a="reload">Reload library</div><div class="btn" data-r="2" data-c="1" data-a="unlink">Link this TV again</div></div><p>The library comes from your phone or Fire Stick: refresh it there and it arrives here within a few minutes.</p></div>';
+ acts.reload=function(){toast('Reloading…');loadAll().then(function(){go('home')})};acts.unlink=function(){S.auth=null;put('auth',null);showLink()};
+ mount(html,acts,{r:1,onBack:function(){go('home')}})}
+
+// ------------------------------------------------------------------ watch state (shared with the other apps)
+var saveT=null;
+function setProgress(fileId,titleId,pos,dur,done){if(!S.sync)return;var W=S.sync.watch=S.sync.watch||{};var w=W[S.pid]=W[S.pid]||{};var o=w[fileId]||{};o.pos=done?0:Math.round(pos);o.dur=Math.round(dur);o.at=Date.now();o.done=!!(done||o.done&&pos<=0);o.title=titleId;w[fileId]=o;saveSync(done)}
+function saveSync(now){clearTimeout(saveT);saveT=setTimeout(pushSync,now?500:60000)}
+function pushSync(){if(!S.sync||!S.syncFile)return Promise.resolve();
+ // merge with the newest copy first (newest wins per item), like the phone and Fire TV apps do
+ return readFile(S.syncFile).then(function(remote){['watch','lists'].forEach(function(sec){var rs=remote[sec]=remote[sec]||{};var ls=S.sync[sec]||{};Object.keys(ls).forEach(function(pid){var r=rs[pid]=rs[pid]||{},l=ls[pid];Object.keys(l).forEach(function(k){if(!r[k]||(l[k].at||0)>(r[k].at||0))r[k]=l[k]})})});S.sync=remote;
+  return drive(UP+S.syncFile+'?uploadType=media',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(remote)})}).catch(function(e){console.log('sync',e)})}
+
+// ------------------------------------------------------------------ player
+var JOKES=['Rolling one up while the film loads… 🌿','Patience, young grasshopper. Good things come to those who toke.','Grinding the herb… and the bytes.','Quick, grab the snacks before it starts! 🍿','It\'s in your hand, bro. The lighter. It\'s in your hand.','Hold it in… hold it in… nearly there…','Puff, puff, pass… the packets.','Couch lock engaged. Film incoming.','Google Drive\'s taking a fat one. Back in a sec.','Remember to hydrate. And snack. Mostly snack.'];
+var P={open:false,t:null,fileId:'',ctl:true,hideT:null,saveTick:null,xray:false,xi:0,next:null,count:-1,countT:null,seekTo:-1,seekT:null,loading:false,jokeT:null};
+function findEp(t,fileId){if(!t.flat)return null;for(var i=0;i<t.flat.length;i++)if(t.flat[i].id===fileId)return {ep:t.flat[i],next:t.flat[i+1]||null};return null}
+function fileInfo(t,fileId){if(t.type==='movie'){for(var i=0;i<t.files.length;i++)if(t.files[i].id===fileId)return t.files[i];return t.files[0]}var e=findEp(t,fileId);return e?e.ep:{}}
+function playTitle(t,fileId,fromStart){
+ swReady().then(function(){return token()}).then(giveToken).then(function(tok){P.open=true;P.t=t;P.fileId=fileId;P.xray=false;P.next=null;P.count=-1;clearTimeout(P.countT);P.loading=true;
+  var w=watchMap()[fileId];var start=!fromStart&&w&&!w.done&&w.pos>5000&&(!w.dur||w.pos<w.dur*0.95)?w.pos/1000:0;
+  video.style.display='block';pl.style.display='block';video.src='v/'+fileId;
+  video.onloadedmetadata=function(){if(start>0)try{video.currentTime=start}catch(e){}};video.play().catch(function(){});
+  clearInterval(P.saveTick);P.saveTick=setInterval(function(){if(!video.paused&&video.duration)setProgress(P.fileId,t.id,video.currentTime*1000,video.duration*1000,false)},15000);
+  clearInterval(P.jokeT);P.joke=JOKES[Math.floor(Math.random()*JOKES.length)];P.jokeT=setInterval(function(){P.joke=JOKES[Math.floor(Math.random()*JOKES.length)];drawP()},5000);
+  // keep the address's sign-in fresh: Drive stops a stream when its hour-long token expires, so renew before then
+  clearInterval(P.tokT);P.tokT=setInterval(function(){token(true).then(giveToken).catch(function(e){report('token refresh: '+e.message)})},40*60000);
+  bump();drawP();if(start>0)toast('Resumed from '+fmt(start))}).catch(function(e){toast('Can\'t play: '+e.message,5000)})}
+function fmt(s){s=Math.max(0,Math.floor(s));var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+(m<10?'0':''):'')+m+':'+(x<10?'0':'')+x}
+function bump(){P.ctl=true;clearTimeout(P.hideT);P.hideT=setTimeout(function(){if(!video.paused&&!P.xray&&P.count<0){P.ctl=false;drawP()}},3500);drawP()}
+function drawP(){if(!P.open)return;var t=P.t,info=fileInfo(t,P.fileId),e=t.type==='show'?findEp(t,P.fileId):null,d=video.duration||0,c=P.seekTo>=0?P.seekTo:video.currentTime||0;
+ var buf=0;try{if(video.buffered.length)buf=video.buffered.end(video.buffered.length-1)}catch(x){}
+ var h='';
+ if(P.loading&&!P.err)h+='<div class="mid">Loading…<div class="joke">'+esc(P.joke||'')+'</div></div>';
+ if(P.err)h+='<div class="msg">'+esc(P.err)+'<br><br><span style="color:#aaa">Press BACK to go back.</span></div>';
+ if(P.ctl||video.paused){h+='<div class="top"><b>'+esc(t.title)+'</b><span>'+(e?esc('S'+e.ep.s+':E'+e.ep.e+' · '+e.ep.title):'')+'</span></div>';
+  h+='<div class="bot"><div class="tl"><span>'+fmt(c)+'</span><div class="bar"><u style="width:'+(d?Math.min(100,buf/d*100):0)+'%"></u><i style="width:'+(d?c/d*100:0)+'%"></i></div><span>-'+fmt(d-c)+'</span></div><div class="hint">OK play/pause   ◀ ▶ skip 10 s   ▲ X-Ray   '+(e?'▼ next episode   ':'')+'BACK exit   ·   RED −60 s   GREEN +60 s</div></div>'}
+ if(video.paused&&!P.loading&&P.seekTo<0&&P.xray!==false)h+=xrayHtml();
+ if(P.count>=0&&P.next)h+='<div class="next">NEXT EPISODE<b>'+esc('S'+P.next.s+':E'+P.next.e+' · '+P.next.title)+'</b>Playing in '+P.count+'…  (OK now, BACK to stop)</div>';
+ pl.innerHTML=h}
+video.addEventListener('playing',function(){P.loading=false;P.err='';drawP()});
+video.addEventListener('waiting',function(){P.loading=true;drawP()});
+video.addEventListener('pause',function(){if(P.open&&!P.loading){P.xray=true;P.xi=0;drawP()}});
+video.addEventListener('play',function(){P.xray=false;bump()});
+video.addEventListener('timeupdate',function(){if(P.ctl)drawP()});
+video.addEventListener('error',function(){if(!P.open)return;var code=video.error?video.error.code:0;report('player error '+code+' file '+P.fileId+' '+(video.error&&video.error.message||''));var info=fileInfo(P.t,P.fileId);
+ P.err=code===4?'This TV can\'t play this file'+((info.ext||'')==='mkv'?' (its MKV format isn\'t supported by the TV\'s player)':'')+'. '+(P.t.files&&P.t.files.length>1?'Try one of the other versions on the title page. ':'')+'It plays on the Fire Stick and the phone.':'Playback stopped (error '+code+'). Check the connection and try again.';P.loading=false;drawP()});
+video.addEventListener('ended',function(){if(!P.open)return;setProgress(P.fileId,P.t.id,0,(video.duration||0)*1000,true);var e=P.t.type==='show'?findEp(P.t,P.fileId):null;
+ if(e&&e.next){P.next=e.next;P.count=8;P.ctl=true;var tick=function(){P.count--;drawP();if(P.count<=0){P.count=-1;playTitle(P.t,P.next.id,true)}else P.countT=setTimeout(tick,1000)};P.countT=setTimeout(tick,1000);drawP()}else closePlayer()});
+function closePlayer(silent){if(!P.open)return;if(!silent&&video.duration)setProgress(P.fileId,P.t.id,video.currentTime*1000,video.duration*1000,false);P.open=false;clearInterval(P.saveTick);clearInterval(P.jokeT);clearInterval(P.tokT);clearTimeout(P.countT);video.pause();video.removeAttribute('src');try{video.load()}catch(e){}video.style.display='none';pl.style.display='none';pl.innerHTML='';P.err='';saveSync(true);build();
+ if(!silent){var t=P.t;if(V.onBack&&t&&!t.stream)openTitle(t.id);else go(S.page)}}
+function seekBy(s){var d=video.duration||0;if(P.seekTo<0)P.seekTo=video.currentTime;P.seekTo=Math.max(0,Math.min(d?d-2:1e9,P.seekTo+s));bump();clearTimeout(P.seekT);P.seekT=setTimeout(function(){video.currentTime=P.seekTo;P.seekTo=-1;video.play().catch(function(){});drawP()},650);drawP()}
+P.key=function(k){
+ if(P.count>=0){if(k===KEY.OK){clearTimeout(P.countT);P.count=-1;playTitle(P.t,P.next.id,true)}else if(inK(k,KEY.BACK)){clearTimeout(P.countT);P.count=-1;closePlayer()}return}
+ if(P.err){if(inK(k,KEY.BACK)||k===KEY.OK)closePlayer();return}
+ if(video.paused&&P.xray&&P.seekTo<0){if(k===KEY.U){P.xi=Math.max(0,P.xi-1);drawP();return}if(k===KEY.D){P.xi=Math.min(xrayList().length-1,P.xi+1);drawP();return}if(inK(k,KEY.BACK)){P.xray=false;P.ctl=true;drawP();return}}
+ if(k===KEY.OK||inK(k,KEY.PP)||inK(k,KEY.PLAY)&&video.paused||inK(k,KEY.PAUSE)&&!video.paused){if(video.paused)video.play().catch(function(){});else video.pause();bump()}
+ else if(k===KEY.L||inK(k,KEY.RW))seekBy(-10);else if(k===KEY.R||inK(k,KEY.FF))seekBy(10);
+ else if(k===KEY.RED)seekBy(-60);else if(k===KEY.GREEN)seekBy(60);
+ else if(k===KEY.U){video.pause()}
+ else if(k===KEY.D){var e=P.t.type==='show'?findEp(P.t,P.fileId):null;if(e&&e.next){setProgress(P.fileId,P.t.id,0,(video.duration||0)*1000,true);playTitle(P.t,e.next.id,true)}else bump()}
+ else if(inK(k,KEY.BACK)||inK(k,KEY.STOP))closePlayer();
+ else bump()};
+
+// ---- X-Ray (pause): who's in it, and what else they're known for
+var people={};
+function xrayList(){return (P.t&&P.t.cast||[]).slice(0,14)}
+function xrayHtml(){var t=P.t,L=xrayList(),d=video.duration||0,left=Math.max(0,d-(video.currentTime||0)),end=new Date(Date.now()+left*1000);
+ var h='<div class="xray"><h3>X-RAY</h3><div class="t">'+esc(t.title)+'</div><div style="font-size:13px;color:#aaa;margin-bottom:10px">Ends at '+('0'+end.getHours()).slice(-2)+':'+('0'+end.getMinutes()).slice(-2)+' · '+Math.round(left/60)+' min left'+(t.rating?' · ★ '+(+t.rating).toFixed(1):'')+'</div><div class="sec">CAST</div>';
+ var sel=L[P.xi];L.forEach(function(c,i){h+='<div class="p'+(i===P.xi?' f':'')+'">'+(c.photo?'<img src="'+img(c.photo,'w185')+'" alt="">':'<img alt="">')+'<div><b>'+esc(c.name)+'</b><small>'+esc(c.role?'as '+c.role:'')+'</small></div></div>'});
+ if(sel&&people[sel.name])h+='<div class="sec" style="margin-top:12px">'+esc(sel.name.toUpperCase())+' IS ALSO IN</div><div style="font-size:13px;color:#ddd;line-height:1.5">'+esc(people[sel.name])+'</div>';
+ else if(sel&&tmdbKey())loadPerson(sel.name);
+ if(!L.length)h+='<div style="color:#aaa;font-size:14px">No cast details for this one.</div>';
+ return h+'</div>'}
+function loadPerson(name){if(people[name]!==undefined)return;people[name]='';tmdb('search/person','query='+encodeURIComponent(name)).then(function(j){var p=(j.results||[])[0];if(!p)return;return tmdb('person/'+p.id+'/combined_credits').then(function(c){var seen={};var list=(c.cast||[]).filter(function(x){var k=x.title||x.name;if(!k||seen[k])return false;seen[k]=1;return x.vote_count>200}).sort(function(a,b){return b.vote_count-a.vote_count}).slice(0,8).map(function(x){return (x.title||x.name)+' ('+(x.release_date||x.first_air_date||'').slice(0,4)+')'});people[name]=list.join(' · ');drawP()})}).catch(function(){})}
+
+// ------------------------------------------------------------------ start-up
+function loadAll(){
+ return Promise.all([appFile('zflix-library.json'),appFile('zflix-sync.json')]).then(function(f){S.libFile=f[0]&&f[0].id;S.syncFile=f[1]&&f[1].id;
+  if(!S.libFile)throw new Error('nolib');return Promise.all([readFile(S.libFile),S.syncFile?readFile(S.syncFile):Promise.resolve({})])}).then(function(d){
+  S.lib=d[0];S.sync=d[1]||{};put('lib',S.lib);put('sync',S.sync);var ps=S.sync.profiles||{};if(!S.pid||!ps[S.pid]||ps[S.pid].deleted){S.pid=Object.keys(ps).filter(function(k){return !ps[k].deleted})[0]||'';put('pid',S.pid)}build()})}
+function start(){
+ if(!S.auth){showLink();return}
+ if(!S.auth.account)drive('about?fields=user(emailAddress)').then(function(r){return r.json()}).then(function(j){if(j.user&&S.auth){S.auth.account=j.user.emailAddress;put('auth',S.auth)}}).catch(function(){});
+ var cached=get('lib');if(cached){S.lib=cached;S.sync=get('sync')||{};build();go('home')}else app.innerHTML='<div class="link"><div class="logo"><span class="z">Z</span>FLIX</div><h2>Loading your library…</h2></div>';
+ loadAll().then(function(){go(S.page);loadStreaming()}).catch(function(e){
+  if(e.message==='nolib'){app.innerHTML='<div class="link"><div class="logo"><span class="z">Z</span>FLIX</div><h2>Almost there</h2><p>Open Zflix on your phone (or the Fire Stick) once, so it saves your library to your Google account. This TV picks it up by itself.</p></div>';setTimeout(start,20000)}
+  else if(!cached)toast('Couldn\'t load the library: '+e.message,6000)});
+ // pick up changes from other devices every few minutes while open
+ clearInterval(start.iv);start.iv=setInterval(function(){if(!P.open)loadAll().then(function(){if(!V.onBack&&S.page!=='search')go(S.page)}).catch(function(){})},5*60000);
+}
+swReady().catch(function(e){report(e.message)});
+start();
