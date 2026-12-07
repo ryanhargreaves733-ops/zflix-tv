@@ -111,7 +111,7 @@ function build(){
   t.play=bid;if(best){t.lastAt=best.at;t.done=!!best.done;t.pos=best.pos||0;t.dur=best.dur||0;if(!t.done&&t.pos>30000){t.started=true;t.prog=t.dur?Math.min(1,t.pos/t.dur):.05}}
   T.push(t);byId[t.id]=t});
  (lib.shows||[]).forEach(function(x){var m=metaFor(x);var t=base(x,m,'show');var ms=m&&m.seasons||{};var flat=[];
-  t.seasons=(x.seasons||[]).map(function(se){var sm=ms[String(se.n)]||{},em=sm.episodes||{};return {n:se.n,name:sm.name||se.name||('Season '+se.n),eps:(se.episodes||[]).map(function(e){var x2=em[String(e.e)]||{};var p=w[e.id];var ep={id:e.id,s:se.n,e:e.e,title:x2.name||e.title||('Episode '+e.e),ov:x2.overview||'',still:x2.still?img(x2.still,'w300'):'',ext:e.ext,pos:p&&p.pos||0,dur:p&&p.dur||0,at:p&&p.at||0,done:!!(p&&p.done)};flat.push(ep);return ep})}}).filter(function(s){return s.eps.length});
+  t.seasons=(x.seasons||[]).map(function(se){var sm=ms[String(se.n)]||{},em=sm.episodes||{};return {n:se.n,name:sm.name||se.name||('Season '+se.n),eps:(se.episodes||[]).map(function(e){var x2=em[String(e.e)]||{};var p=w[e.id];var ep={id:e.id,s:se.n,e:e.e,title:x2.name||e.title||('Episode '+e.e),ov:x2.overview||'',still:x2.still?img(x2.still,'w300'):'',ext:e.ext,codec:e.codec,pos:p&&p.pos||0,dur:p&&p.dur||0,at:p&&p.at||0,done:!!(p&&p.done)};flat.push(ep);return ep})}}).filter(function(s){return s.eps.length});
   if(!flat.length)return;var last=null;flat.forEach(function(e){if(e.at&&(!last||e.at>last.at))last=e});
   var next=flat[0];if(last){t.lastAt=last.at;if(!last.done)next=last;else{var i=flat.indexOf(last);next=flat[i+1]||null}}
   t.flat=flat;t.next=next;t.started=!!(last&&next);t.done=!!(last&&!next);if(next){t.play=next.id;t.label=(next.pos>30000&&!next.done?'Resume':'Play')+' S'+next.s+':E'+next.e;t.prog=next.dur&&next.pos?Math.min(1,next.pos/next.dur):0}else{t.play=flat[0].id;t.label='Watch again'}
@@ -347,12 +347,17 @@ function xrayHtml(){var t=P.t,L=xrayList(),d=video.duration||0,left=Math.max(0,d
 function loadPerson(name){if(people[name]!==undefined)return;people[name]='';tmdb('search/person','query='+encodeURIComponent(name)).then(function(j){var p=(j.results||[])[0];if(!p)return;return tmdb('person/'+p.id+'/combined_credits').then(function(c){var seen={};var list=(c.cast||[]).filter(function(x){var k=x.title||x.name;if(!k||seen[k])return false;seen[k]=1;return x.vote_count>200}).sort(function(a,b){return b.vote_count-a.vote_count}).slice(0,8).map(function(x){return (x.title||x.name)+' ('+(x.release_date||x.first_air_date||'').slice(0,4)+')'});people[name]=list.join(' · ');drawP()})}).catch(function(){})}
 
 // ------------------------------------------------------------------ start-up
+var SCANV=20;   // bump to make every TV rescan its Drive once after an update
 function loadAll(rescan){
  return Promise.all([appFile('zflix-library.json'),appFile('zflix-sync.json')]).then(function(f){S.libFile=f[0]&&f[0].id;S.syncFile=f[1]&&f[1].id;
-  // no library saved by a phone or Fire Stick on this account: the TV finds the films itself
-  var lib=S.libFile?readFile(S.libFile):ownLibrary(rescan);
+  // The TV scans the Drive itself so it always sees the converted H.264 copies. A phone/Fire Stick list can lag, and it
+  // marks a show's HEVC file as the episode's main one, which this TV can't play (films still work because the player
+  // falls back to the playable copy, but episodes play their main file). So: rescan on demand (Reload library), once
+  // after an update, and from then on keep the TV's own fresh library instead of the phone's copy.
+  var upgrade=get('scanV')!==SCANV,preferOwn=rescan||upgrade||get('preferOwn');
+  var lib=preferOwn?ownLibrary(rescan||upgrade):(S.libFile?readFile(S.libFile):ownLibrary(false));
   return Promise.all([lib,S.syncFile?readFile(S.syncFile):Promise.resolve(get('sync')||{})])}).then(function(d){
-  S.lib=d[0];S.sync=d[1]||{};put('lib',S.lib);put('sync',S.sync);var ps=S.sync.profiles||{};if(!S.pid||!ps[S.pid]||ps[S.pid].deleted){S.pid=Object.keys(ps).filter(function(k){return !ps[k].deleted})[0]||'';put('pid',S.pid)}build()})}
+  S.lib=d[0];S.sync=d[1]||{};if(d[0]&&d[0].own){put('preferOwn',1);put('scanV',SCANV)}put('lib',S.lib);put('sync',S.sync);var ps=S.sync.profiles||{};if(!S.pid||!ps[S.pid]||ps[S.pid].deleted){S.pid=Object.keys(ps).filter(function(k){return !ps[k].deleted})[0]||'';put('pid',S.pid)}build()})}
 
 // ------------------------------------------------------------------ the TV's own library (no phone needed)
 function busy(title,msg){if(P.open)return;app.innerHTML='<div class="link"><div class="logo"><span class="z">Z</span>FLIX</div><h2>'+esc(title)+'</h2><p id="busy">'+esc(msg||'')+'</p></div>';V={rows:[],r:0,c:[],acts:{}}}
