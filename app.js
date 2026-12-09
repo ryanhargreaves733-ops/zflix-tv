@@ -288,7 +288,7 @@ function playTitle(t,fileId,fromStart){
  P.starting=true;setTimeout(function(){P.starting=false},2000);report('play '+fileId);token().then(function(tok){P.open=true;P.t=t;P.fileId=fileId;P.xray=false;P.next=null;P.count=-1;clearTimeout(P.countT);P.loading=true;
   var w=watchMap()[fileId];var start=!fromStart&&w&&!w.done&&w.pos>5000&&(!w.dur||w.pos<w.dur*0.95)?w.pos/1000:0;
   video.style.display='block';pl.style.display='block';backBtn();if(P.mse)P.mse.stop();P.err='';
-  P.mse=new ZPlayer(video,fileId,{drive:drive,start:start,report:report,onError:function(m){P.err='Can\'t play this file on the TV: '+m+'.'+(P.t.files&&P.t.files.length>1?' Try another version on the title page.':'');P.loading=false;drawP()}});video.play().catch(function(){});
+  P.drop=0;P.mse=new ZPlayer(video,fileId,{drive:drive,start:start,report:report,onError:function(m){P.err='Can\'t play this file on the TV: '+m+'.'+(P.t.files&&P.t.files.length>1?' Try another version on the title page.':'');P.loading=false;drawP()}});video.play().catch(function(){});
   clearInterval(P.saveTick);P.saveTick=setInterval(function(){if(!video.paused&&video.duration)setProgress(P.fileId,t.id,video.currentTime*1000,video.duration*1000,false)},15000);
   clearInterval(P.jokeT);P.joke=JOKES[Math.floor(Math.random()*JOKES.length)];P.jokeT=setInterval(function(){P.joke=JOKES[Math.floor(Math.random()*JOKES.length)];drawP()},5000);
   // keep the address's sign-in fresh: Drive stops a stream when its hour-long token expires, so renew before then
@@ -312,6 +312,11 @@ function drawP(){if(!P.open)return;var t=P.t,info=fileInfo(t,P.fileId),e=t.type=
 video.addEventListener('playing',function(){if(P.loading)report('playing '+P.fileId+' at '+Math.round(video.currentTime));P.loading=false;P.err='';drawP()});
 ['loadstart','loadedmetadata','stalled','abort','emptied'].forEach(function(n){video.addEventListener(n,function(){if(P.open)report('video '+n+' '+P.fileId+' ready='+video.readyState+' net='+video.networkState+' src='+(video.currentSrc||'').split('/').slice(-2).join('/'))})});
 video.addEventListener('waiting',function(){P.loading=true;drawP()});
+// stutter check: once a minute while playing, how far ahead the video is and how many frames the TV dropped (sent only when
+// it ran low or dropped frames, so the log shows whether stutter is the download or the TV's own playback)
+setInterval(function(){if(!P.open||video.paused)return;var t=video.currentTime,b=video.buffered,ah=0;for(var i=0;i<b.length;i++)if(b.start(i)<=t+0.5&&b.end(i)>=t)ah=b.end(i)-t;
+ var q=video.getVideoPlaybackQuality?video.getVideoPlaybackQuality():null,dr=q?q.droppedVideoFrames:(video.webkitDroppedFrameCount||0),tot=q?q.totalVideoFrames:(video.webkitDecodedFrameCount||0);
+ var nd=dr-(P.drop||0);P.drop=dr;if(nd>0||ah<15)report('stutter check '+P.fileId+' at '+Math.round(t)+'s: '+Math.round(ah)+'s ahead, '+nd+' frames dropped this minute ('+dr+'/'+tot+' total)')},60000);
 video.addEventListener('pause',function(){if(P.open&&!P.loading){P.xray=true;P.xi=0;drawP()}});
 video.addEventListener('play',function(){P.xray=false;bump()});
 video.addEventListener('timeupdate',function(){if(P.ctl)drawP()});

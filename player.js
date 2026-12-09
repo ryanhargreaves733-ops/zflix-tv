@@ -4,10 +4,12 @@
  * sign-in header), mp4box.js re-packages those pieces into streaming segments, and Media Source Extensions hand them
  * to the <video> element. Like the phone app, the film downloads over 4 connections at once (4 MB pieces, put back
  * in order). Only ~2 minutes ahead are kept, because the TV has little memory; already-watched video is dropped.
+ * Until there are 8 seconds ready (the start, after a seek, after running dry) the pieces are 1 MB, so the picture
+ * starts as soon as the first second arrives instead of waiting for four whole 4 MB pieces.
  */
 'use strict';
 function ZPlayer(video,fileId,opts){
- var self=this,CHUNK=4*1048576,CONN=4,AHEAD=120,BEHIND=30,API='https://www.googleapis.com/drive/v3/files/'+fileId+'?alt=media&supportsAllDrives=true';
+ var self=this,CHUNK=4*1048576,SMALL=1048576,CONN=4,AHEAD=120,BEHIND=30,API='https://www.googleapis.com/drive/v3/files/'+fileId+'?alt=media&supportsAllDrives=true';
  var ms=new MediaSource(),mp4=MP4Box.createFile(),size=0,next=0,stopped=false,ready=false,done=false,sbs=[],url=URL.createObjectURL(ms);
  var gen=0,q=0,fl={},nfl=0,got={},jumpTo=null,skipSeek=false;
  function abortAll(){for(var k in fl){try{fl[k].abort()}catch(e){}}fl={};nfl=0}
@@ -31,7 +33,7 @@ function ZPlayer(video,fileId,opts){
    if(n!==exp){reset(n);break}                                                  // mp4box wants another part of the file (e.g. the index at the end)
    next=n}
   if(size&&next>=size){if(!done){done=true;try{mp4.flush()}catch(e){}}return}
-  while(nfl<CONN&&(!size||q<size)&&q-next<CONN*CHUNK&&!(ready&&ahead()>AHEAD)){var a=q,b=size?Math.min(size,a+CHUNK)-1:a+CHUNK-1;q=b+1;piece(a,b,gen,0)}}
+  while(nfl<CONN&&(!size||q<size)&&q-next<CONN*CHUNK&&!(ready&&ahead()>AHEAD)){var c=ahead()<8?SMALL:CHUNK,a=q,b=size?Math.min(size,a+c)-1:a+c-1;q=b+1;piece(a,b,gen,0)}}
  // ---- segments into the video's buffers
  function feed(sb){if(sb.updating||!sb.queue.length||ms.readyState!=='open')return;
   var t=video.currentTime;if(sb.buffered.length&&sb.buffered.start(0)<t-BEHIND-10){try{sb.remove(0,t-BEHIND);return}catch(e){}}
