@@ -122,7 +122,7 @@ function build(){
   t.play=bid;if(best){t.lastAt=best.at;t.done=!!best.done;t.pos=best.pos||0;t.dur=best.dur||0;if(!t.done&&t.pos>30000){t.started=true;t.prog=t.dur?Math.min(1,t.pos/t.dur):.05}}
   if(kidsOK(t)){T.push(t);byId[t.id]=t}});
  (lib.shows||[]).forEach(function(x){var m=metaFor(x);var t=base(x,m,'show');var ms=m&&m.seasons||{};var flat=[];
-  t.seasons=(x.seasons||[]).map(function(se){var sm=ms[String(se.n)]||{},em=sm.episodes||{};return {n:se.n,name:sm.name||se.name||('Season '+se.n),eps:(se.episodes||[]).map(function(e){var x2=em[String(e.e)]||{};var p=w[e.id];var ep={id:e.id,s:se.n,e:e.e,title:x2.name||e.title||('Episode '+e.e),ov:x2.overview||'',still:x2.still?img(x2.still,'w300'):'',ext:e.ext,codec:e.codec,quality:e.quality,pos:p&&p.pos||0,dur:p&&p.dur||0,at:p&&p.at||0,done:!!(p&&p.done)};flat.push(ep);return ep})}}).filter(function(s){return s.eps.length});
+  t.seasons=(x.seasons||[]).map(function(se){var sm=ms[String(se.n)]||{},em=sm.episodes||{};return {n:se.n,name:sm.name||se.name||('Season '+se.n),eps:(se.episodes||[]).map(function(e0){var e=bestCopy(e0),p=null;[e0].concat(e0.versions||[]).forEach(function(f){var q=w[f.id];if(q&&!q.gone&&(!p||q.at>p.at))p=q});var x2=em[String(e.e)]||{};var ep={id:e.id,s:se.n,e:e.e,title:x2.name||e.title||('Episode '+e.e),ov:x2.overview||'',still:x2.still?img(x2.still,'w300'):'',ext:e.ext,codec:e.codec,quality:e.quality,pos:p&&p.pos||0,dur:p&&p.dur||0,at:p&&p.at||0,done:!!(p&&p.done)};flat.push(ep);return ep})}}).filter(function(s){return s.eps.length});
   if(!flat.length)return;var last=null;flat.forEach(function(e){if(e.at&&(!last||e.at>last.at))last=e});
   var next=flat[0];if(last){t.lastAt=last.at;if(!last.done)next=last;else{var i=flat.indexOf(last);next=flat[i+1]||null}}
   t.flat=flat;t.next=next;t.started=!!(last&&next);t.done=!!(last&&!next);t.uhd=/4K|2160/i.test(x.quality||'');if(next){t.play=next.id;t.label=(next.pos>30000&&!next.done?'Resume':'Play')+' S'+next.s+':E'+next.e;t.prog=next.dur&&next.pos?Math.min(1,next.pos/next.dur):0}else{t.play=flat[0].id;t.label='Watch again'}
@@ -369,6 +369,9 @@ var P={open:false,t:null,fileId:'',ctl:true,hideT:null,saveTick:null,xray:false,
 function findEp(t,fileId){if(!t.flat)return null;for(var i=0;i<t.flat.length;i++)if(t.flat[i].id===fileId)return {ep:t.flat[i],next:t.flat[i+1]||null};return null}
 function fileInfo(t,fileId){if(t.type==='movie'){for(var i=0;i<t.files.length;i++)if(t.files[i].id===fileId)return t.files[i];return t.files[0]}var e=findEp(t,fileId);return e?e.ep:{}}
 // this TV's player does H.264 in an MP4 container; a file it can't open (MKV, or HEVC/x265) just hangs, so catch it first
+// an episode stored twice (the x265 original and its H.264 TV copy): the library index from the phone app lists whichever
+// sorted first as the main file and the rest under versions, so always take the copy this TV can play
+function bestCopy(e){var vs=[e].concat(e.versions||[]);if(vs.length<2)return e;vs.sort(function(a,b){return tvOK(b)-tvOK(a)||(b.ext==='mp4')-(a.ext==='mp4')||(b.size||0)-(a.size||0)});return vs[0]}
 function tvOK(f){return f&&(f.ext==='mp4'||f.ext==='m4v')&&!/HEVC|265/i.test(f.codec||'')?1:0}
 function introFor(fileId){var it=S.sync&&S.sync.intros&&S.sync.intros.files&&S.sync.intros.files[fileId];return it&&it.e>it.s?{s:it.s/1000,e:it.e/1000}:null}
 function playTitle(t,fileId,fromStart){
