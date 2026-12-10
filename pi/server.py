@@ -40,6 +40,7 @@ tokens = {}                      # session -> [token, when handed over]
 meta = {}                        # fileId -> {"size", "mime"}
 cache = collections.OrderedDict()  # (fileId, block) -> bytes, least recently used first
 cache_bytes = 0
+BUSY = {"until": 0.0, "logged": 0.0}   # Drive said 403/429 lately: fewer connections until it calms down
 inflight = {}                    # (fileId, block) -> Future
 films = {}                       # fileId -> {"want": block the TV is on, "at": time, "task": prefetcher, "s": session}
 _http = None
@@ -143,6 +144,7 @@ async def file_meta(fid, tok):
     async with http().get(DRIVE + fid + "?fields=size,mimeType,name&supportsAllDrives=true",
                           headers={"Authorization": "Bearer " + tok}) as r:
         if r.status != 200:
+            await log("drive meta %s: %d %s" % (fid, r.status, (await r.text())[:300].replace("\n", " ")))
             raise web.HTTPBadGateway(text="Drive said %d" % r.status)
         j = await r.json()
     mime = j.get("mimeType") or "video/mp4"
@@ -176,7 +178,7 @@ async def fetch_block(fid, n, size, session):
     try:
         a, b = n * BLOCK, min(size, (n + 1) * BLOCK) - 1
         last = None
-        for attempt in range(6):
+        for attempt in range(14):
             tok = tok_for(session)
             if not tok:
                 raise web.HTTPForbidden(text="No sign-in for this session")
@@ -195,7 +197,12 @@ async def fetch_block(fid, n, size, session):
                         await asyncio.sleep(2)              # the TV renews its sign-in and hands it over again
                     elif r.status in (403, 429) or r.status >= 500:
                         last = str(r.status)
-                        await asyncio.sleep(0.7 * (attempt + 1))
+                        body = (await r.text())[:200].replace("\n", " ")
+                        if time.time() - BUSY.get("logged", 0) > 30:
+                            BUSY["logged"] = time.time()
+                            await log("drive %d on block %d: %s" % (r.status, n, body))
+                        BUSY["until"] = time.time() + min(20, 2 * (attempt + 1))    # Drive is rate-limiting: the read-ahead eases off
+                        await asyncio.sleep(min(10, 0.8 * (1.6 ** attempt)))
                     else:
                         raise web.HTTPBadGateway(text="Drive said %d" % r.status)
             except (aiohttp.ClientError, asyncio.TimeoutError) as e:
@@ -219,8 +226,9 @@ async def prefetcher(fid):
             total = (size + BLOCK - 1) // BLOCK
             running = [k for k in inflight if k[0] == fid]
             started = 0
+            conns = 1 if time.time() < BUSY["until"] else CONNS
             for n in range(f["want"], min(total, f["want"] + AHEAD)):
-                if len(running) + started >= CONNS:
+                if len(running) + started >= conns:
                     break
                 if (fid, n) in cache or (fid, n) in inflight:
                     continue
