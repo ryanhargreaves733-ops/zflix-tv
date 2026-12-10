@@ -476,9 +476,14 @@ function loadPerson(name){if(people[name]!==undefined)return;people[name]='';tmd
 function now(state){if(!PI)return;var t=P.t,e=t&&t.type==='show'?findEp(t,P.fileId):null;
  fetch('/api/now',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({state:P.open?state:'idle',title:P.open&&t?t.title:'',episode:e?'S'+e.ep.s+':E'+e.ep.e+' '+e.ep.title:'',pos:P.open?video.currentTime:0,dur:P.open?video.duration||0:0,file:P.open?P.fileId:'',page:S.page})}).catch(function(){})}
 function findTitle(q){q=(q||'').trim();if(!q)return null;var best=null,bs=0;S.titles.forEach(function(t){var s=ZS.names.similarity(q,t.title);if(t.year&&new RegExp('\\b'+t.year+'\\b').test(q))s+=0.2;if(s>bs){bs=s;best=t}});return bs>=0.5?best:null}
+// "Harley Quinn S1E1", "S01E01", "S1:E1", "series 1 episode 1", "season 1 ep 1", "1x01": which episode, and the title without it
+function epSpec(q){var m=/(?:\bs(?:eason|eries)?\s*:?\s*(\d{1,2})\s*[:x\-,. ]*\s*e(?:p(?:isode)?)?\s*:?\s*(\d{1,3})|\b(\d{1,2})x(\d{1,3}))\b/i.exec(q||'');if(!m)return null;
+ return {s:+(m[1]||m[3]),e:+(m[2]||m[4]),rest:(q.slice(0,m.index)+' '+q.slice(m.index+m[0].length)).replace(/\s+/g,' ').trim()}}
 function command(c){var cmd=c.cmd||'',arg=c.arg||'';report('cmd '+cmd+' '+arg);
- if(cmd==='play'||cmd==='open'){var t=findTitle(arg);if(!t){ghostSay('I can\'t find “'+arg+'” in your library',6000);return}
-  if(cmd==='play'){ghostSay((t.started?'Resuming ':'Playing ')+t.title);if(P.open)closePlayer(true);openTitle(t.id);playTitle(t,t.play)}else{ghostSay(t.title);if(P.open)closePlayer(true);openTitle(t.id)}return}
+ if(cmd==='play'||cmd==='open'||cmd==='episode'){var sp=epSpec(arg),t=findTitle(sp?sp.rest:arg);if(!t){ghostSay('I can\'t find “'+arg+'” in your library',6000);return}
+  var ep=null;if(sp&&t.type==='show'){ep=(t.flat||[]).filter(function(x){return x.s===sp.s&&x.e===sp.e})[0];if(!ep){ghostSay(t.title+' has no series '+sp.s+' episode '+sp.e+' in your Drive',6000);return}}
+  if(cmd==='open'&&!ep){ghostSay(t.title);if(P.open)closePlayer(true);openTitle(t.id);return}
+  ghostSay((ep?'Playing ':t.started?'Resuming ':'Playing ')+t.title+(ep?' · S'+ep.s+':E'+ep.e:''));if(P.open)closePlayer(true);openTitle(t.id);playTitle(t,ep?ep.id:t.play);return}
  if(cmd==='surprise'){if(P.open)closePlayer(true);surprise();return}
  if(cmd==='home'||cmd==='search'||cmd==='settings'||cmd==='movies'||cmd==='tv'||cmd==='requests'){if(P.open)closePlayer(true);if(cmd==='search')showSearch(arg);else go(cmd);return}
  if(!P.open){if(cmd==='resume'||cmd==='toggle'){var c0=S.titles.filter(function(t){return t.started&&!t.done}).sort(by('lastAt',-1))[0];if(c0){ghostSay('Resuming '+c0.title);openTitle(c0.id);playTitle(c0,c0.play)}}return}
