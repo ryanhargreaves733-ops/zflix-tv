@@ -24,7 +24,7 @@ function put(k,v){try{localStorage.setItem('gf_'+k,JSON.stringify(v))}catch(e){}
 function $(s,r){return (r||document).querySelector(s)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function ico(code){return '<i class="mdi">&#x'+code+';</i>'}
-var I={home:'F02DC',movie:'F0FCE',tv:'F07F4',search:'F0349',dice:'F01CE',cog:'F0493',download:'F0162',play:'F040A',pause:'F03E4',plus:'F0415',check:'F012C',youtube:'F05C3',restart:'F0709',eye:'F0208',eyeoff:'F0209',cc:'F0A17',bulb:'F0335',speed:'F04C5',crown:'F01A5',fire:'F0238',uhd:'F083E',star:'F04CE',ghost:'F02A0',link:'F0339',refresh:'F0450',folder:'F024B',palette:'F03D8',info:'F02FD',child:'F02E7',fix:'F0EAE',flash:'F0241',back:'F004D',sand:'F051F',ok:'F05E0',alert:'F0028'};
+var I={rw10:'F0D2A',ff10:'F0D71',skipnext:'F04AD',home:'F02DC',movie:'F0FCE',tv:'F07F4',search:'F0349',dice:'F01CE',cog:'F0493',download:'F0162',play:'F040A',pause:'F03E4',plus:'F0415',check:'F012C',youtube:'F05C3',restart:'F0709',eye:'F0208',eyeoff:'F0209',cc:'F0A17',bulb:'F0335',speed:'F04C5',crown:'F01A5',fire:'F0238',uhd:'F083E',star:'F04CE',ghost:'F02A0',link:'F0339',refresh:'F0450',folder:'F024B',palette:'F03D8',info:'F02FD',child:'F02E7',fix:'F0EAE',flash:'F0241',back:'F004D',sand:'F051F',ok:'F05E0',alert:'F0028'};
 var app=$('#app'),video=$('#video'),pl=$('#player'),SQ={q:''},GH=[];
 // ------------------------------------------------------------------ error reports (the TV has no console): the Pi's log when served from it, else a private ntfy channel
 var DEV=(navigator.userAgent.match(/\(([^)]*)\)/)||['',''])[1].slice(0,60);
@@ -209,7 +209,8 @@ document.addEventListener('click',function(ev){if(boot.on||!V)return;if(needFull
  var pk=ev.target&&ev.target.closest&&ev.target.closest('[data-pk]');
  if(ev.target&&ev.target.closest&&ev.target.closest('#bk')){onKey(KEY.BACK[1]);return}
  if(tour.on){tour.key(KEY.OK);return}
- if(P.open){if(pk){P.key(+pk.getAttribute('data-pk'));return}
+ var pb=ev.target&&ev.target.closest&&ev.target.closest('[data-pb]');
+ if(P.open){if(pb){P.row='btn';P.act(pb.getAttribute('data-pb'));return}if(pk){P.key(+pk.getAttribute('data-pk'));return}
   var bar=ev.target&&ev.target.closest&&ev.target.closest('#player .bar');if(bar&&video.duration){var rc=bar.getBoundingClientRect();P.seekTo=-1;seekBy((ev.clientX-rc.left)/rc.width*video.duration-video.currentTime);return}
   if(!P.ctl&&!video.paused){bump();return}P.key(KEY.OK);return}
  var el=!document.pointerLockElement&&ev.target&&ev.target.closest&&ev.target.closest('[data-r],[data-nav]');
@@ -365,7 +366,7 @@ function pushSync(){if(!S.sync)return Promise.resolve();put('sync',S.sync);
 // ------------------------------------------------------------------ player
 var JOKES=['Rolling one up while the film loads… 🌿','Patience, young grasshopper. Good things come to those who toke.','Grinding the herb… and the bytes.','Quick, grab the snacks before it starts! 🍿','It\'s in your hand, bro. The lighter. It\'s in your hand.','Hold it in… hold it in… nearly there…','Puff, puff, pass… the packets.','Couch lock engaged. Film incoming.','Google Drive\'s taking a fat one. Back in a sec.','Remember to hydrate. And snack. Mostly snack.','Ghost is fetching it from the Pi. Chill.'];
 var SPEEDS=[1,1.25,1.5,0.75];
-var P={open:false,t:null,fileId:'',ctl:true,hideT:null,saveTick:null,xray:false,xi:0,next:null,count:-1,countT:null,seekTo:-1,seekT:null,loading:false,jokeT:null,speed:0,ghost:null,intro:null,skipped:false,celeb:false,drop:0};
+var P={open:false,t:null,fileId:'',ctl:true,fi:1,row:'btn',hideT:null,saveTick:null,xray:false,xi:0,next:null,count:-1,countT:null,seekTo:-1,seekT:null,loading:false,jokeT:null,speed:0,ghost:null,intro:null,skipped:false,celeb:false,drop:0};
 function findEp(t,fileId){if(!t.flat)return null;for(var i=0;i<t.flat.length;i++)if(t.flat[i].id===fileId)return {ep:t.flat[i],next:t.flat[i+1]||null};return null}
 function fileInfo(t,fileId){if(t.type==='movie'){for(var i=0;i<t.files.length;i++)if(t.files[i].id===fileId)return t.files[i];return t.files[0]}var e=findEp(t,fileId);return e?e.ep:{}}
 // this TV's player does H.264 in an MP4 container; a file it can't open (MKV, or HEVC/x265) just hangs, so catch it first
@@ -377,7 +378,7 @@ function introFor(fileId){var it=S.sync&&S.sync.intros&&S.sync.intros.files&&S.s
 function playTitle(t,fileId,fromStart){
  if(P.starting)return;var fi=fileInfo(t,fileId)||{};
  if(fi.ext&&!tvOK(fi)){toast((fi.ext!=='mp4'&&fi.ext!=='m4v')?'No TV copy yet — this '+fi.ext.toUpperCase()+' is being converted for the TV. Try again soon.':'No TV copy yet — this HEVC file is being converted. Try again soon.',6000);return}
- P.starting=true;setTimeout(function(){P.starting=false},2000);report('play '+fileId+(PI?' via pi':' via mse'));token().then(function(tok){P.open=true;P.t=t;P.fileId=fileId;P.xray=false;P.next=null;P.count=-1;clearTimeout(P.countT);P.loading=true;P.skipped=false;P.celeb=false;P.intro=introFor(fileId);P.err='';P.drop=0;
+ P.starting=true;setTimeout(function(){P.starting=false},2000);report('play '+fileId+(PI?' via pi':' via mse'));token().then(function(tok){P.open=true;P.t=t;P.fileId=fileId;P.xray=false;P.next=null;P.count=-1;clearTimeout(P.countT);P.loading=true;P.skipped=false;P.celeb=false;P.intro=introFor(fileId);P.introSeen=false;P.fi=1;P.row='btn';P.err='';P.drop=0;
   var w=watchMap()[fileId];var start=!fromStart&&w&&!w.done&&w.pos>5000&&(!w.dur||w.pos<w.dur*0.95)?w.pos/1000:0;
   video.style.display='block';pl.style.display='block';backBtn();if(P.mse)P.mse.stop();while(video.firstChild)video.removeChild(video.firstChild);
   video.playbackRate=SPEEDS[P.speed]||1;
@@ -388,22 +389,35 @@ function playTitle(t,fileId,fromStart){
   clearInterval(P.tokT);P.tokT=setInterval(function(){token(true).catch(function(e){report('token refresh: '+e.message)})},40*60000);
   if(get('subs'))subtitles(t,fileId);if(PI&&get('ambient'))ambient.start();
   bump();drawP();now('playing');if(start>0)toast('Resumed from '+fmt(start))}).catch(function(e){report('cant play: '+e.message);toast('Can\'t play: '+e.message,5000)})}
-function pbtns(e){if(APPMODE)return '';function b(k,t){return '<span class="pb" data-pk="'+k+'">'+t+'</span>'}
- return '<div class="pbs">'+b(27,'&#8249; Back')+b(403,'&#8722;60 s')+b(37,'&#8722;10 s')+b(13,video.paused?'&#9654; Play':'&#10074;&#10074; Pause')+b(39,'+10 s')+b(404,'+60 s')+(e&&e.next?b(40,'Next episode &#9654;&#9654;'):'')+'</div>'}
+// the bar along the bottom, like any TV player: ◀ ▶ walk along these, OK presses one; ▲ goes up to the time bar (◀ ▶ then skip 10 s)
+function pButtons(e){var b=[{k:'rw10',i:I.rw10,l:'10 seconds back'},{k:'pp',i:video.paused?I.play:I.pause,l:video.paused?'Play':'Pause',big:true},{k:'ff10',i:I.ff10,l:'10 seconds on'}];
+ if(e&&e.next)b.push({k:'next',i:I.skipnext,l:'Next episode · S'+e.next.s+':E'+e.next.e});
+ var tr=video.textTracks&&video.textTracks[0];b.push({k:'subs',i:tr&&tr.mode==='showing'?I.cc:I.cc,l:tr?('Subtitles '+(tr.mode==='showing'?'on':'off')):'No subtitles',dim:!tr});
+ b.push({k:'speed',i:I.speed,l:'Speed '+speedTxt()});
+ if(inIntro())b.push({k:'skip',i:I.flash,l:'Skip intro'});
+ return b}
+function hx(b,on){return '<a class="hx'+(on?' on':'')+(b.big?' big lit':'')+(b.dim?' dim':'')+'" data-pb="'+b.k+'"><svg viewBox="0 0 70 80" preserveAspectRatio="none"><path d="'+hexPath(70,80)+'"/></svg>'+ico(b.i)+'</a>'}
+P.act=function(k){if(k==='rw10')seekBy(-10);else if(k==='ff10')seekBy(10);else if(k==='pp'){if(video.paused)video.play().catch(function(){});else video.pause();bump()}
+ else if(k==='next'){var e=P.t.type==='show'?findEp(P.t,P.fileId):null;if(e&&e.next){setProgress(P.fileId,P.t.id,0,(video.duration||0)*1000,true);playTitle(P.t,e.next.id,true)}}
+ else if(k==='subs')toggleSubs();else if(k==='speed')setSpeed(P.speed+1);else if(k==='skip')skipIntro();bump()};
 function fmt(s){s=Math.max(0,Math.floor(s));var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+(m<10?'0':''):'')+m+':'+(x<10?'0':'')+x}
 function bump(){P.ctl=true;clearTimeout(P.hideT);P.hideT=setTimeout(function(){if(!video.paused&&!P.xray&&P.count<0){P.ctl=false;drawP()}},3500);drawP()}
-function inIntro(){var c=video.currentTime||0;return P.intro&&!P.skipped&&c>=P.intro.s-1&&c<P.intro.e-2}
+function inIntro(){var c=video.currentTime||0;var on=!!(P.intro&&!P.skipped&&c>=P.intro.s-1&&c<P.intro.e-2);if(on&&!P.introSeen){P.introSeen=true;P.row='btn';P.fi=99}return on}
 function drawP(){if(!P.open)return;var t=P.t,e=t.type==='show'?findEp(t,P.fileId):null,d=video.duration||0,c=P.seekTo>=0?P.seekTo:video.currentTime||0;
  var buf=0;try{if(video.buffered.length)buf=video.buffered.end(video.buffered.length-1)}catch(x){}
  var h='',ghostNeeded=false;
  if(P.loading&&!P.err){h+='<div class="mid"><canvas id="pghost" width="300" height="300"></canvas><div class="ld">LOADING<b>…</b></div><div class="joke">'+esc(P.joke||'')+'</div></div>';ghostNeeded=true}
  if(P.err)h+='<div class="msg">'+ico(I.alert)+esc(P.err)+'<br><br><span style="color:var(--tx2)">Press BACK to go back.</span>'+(APPMODE?'':'<div class="pbs"><span class="pb" data-pk="27">&#8249; Back</span></div>')+'</div>';
  if(P.celeb)h+='<div class="celeb">That\'s a wrap! 🎬<small>'+esc(t.type==='show'?'You finished '+t.title:'Another one off the list')+'</small></div>';
- if(P.ctl||video.paused){h+='<div class="top"><b>'+esc(t.title)+'</b><span>'+(e?esc('S'+e.ep.s+':E'+e.ep.e+' · '+e.ep.title):esc(metaLine(t)))+'</span>'+(P.speed?'<span class="spd">'+SPEEDS[P.speed]+'×</span>':'')+'</div>';
+ var xr=video.paused&&!P.loading&&P.seekTo<0&&P.xray;
+ if((P.ctl||video.paused)&&!xr){h+='<div class="top"><b>'+esc(t.title)+'</b><span>'+(e?esc('S'+e.ep.s+':E'+e.ep.e+' · '+e.ep.title):esc(metaLine(t)))+'</span>'+(P.speed?'<span class="spd">'+SPEEDS[P.speed]+'×</span>':'')+'</div>';
   var intro=P.intro&&d?'<span class="intro" style="left:'+(P.intro.s/d*100)+'%;width:'+((P.intro.e-P.intro.s)/d*100)+'%"></span>':'';
-  h+='<div class="bot"><div class="tl"><span>'+fmt(c)+'</span><div class="bar'+(APPMODE?'':' big')+'">'+intro+'<u style="width:'+(d?Math.min(100,buf/d*100):0)+'%"></u><i style="width:'+(d?c/d*100:0)+'%"></i></div><span>-'+fmt((d-c)/(SPEEDS[P.speed]||1))+'</span></div><div class="hint"><b>OK</b> play/pause   <b>◀ ▶</b> 10 s   <b>▲</b> X-Ray   '+(e?'<b>▼</b> next episode   ':'')+'<b>RED</b> −60 s   <b>GREEN</b> +60 s   <b>YELLOW</b> speed   '+(P.subs?'<b>BLUE</b> subtitles   ':'')+'<b>BACK</b> exit</div>'+pbtns(e)+'</div>'}
- if(inIntro())h+='<div class="skip">'+ico(I.flash)+' Skip intro · BLUE'+(APPMODE?'':'<span class="pb" data-pk="406" style="margin-left:10px">Skip</span>')+'</div>';
- if(video.paused&&!P.loading&&P.seekTo<0&&P.xray)h+=xrayHtml();
+  var B=pButtons(e);if(P.fi===99)P.fi=B.length-1;if(P.fi>=B.length)P.fi=1;var f=B[P.fi];
+  h+='<div class="bot"><div class="prog'+(P.row==='bar'?' on':'')+'"><div class="bar">'+intro+'<u style="width:'+(d?Math.min(100,buf/d*100):0)+'%"></u><i style="width:'+(d?c/d*100:0)+'%"></i></div>'+
+   '<div class="times"><span>'+fmt(c)+'</span><span class="nx">'+(e?esc('S'+e.ep.s+':E'+e.ep.e+' · '+e.ep.title):esc(t.title))+'</span><span>-'+fmt((d-c)/(SPEEDS[P.speed]||1))+'</span></div></div>'+
+   '<div class="ctl">'+B.map(function(b,i){return hx(b,P.row==='btn'&&i===P.fi)}).join('')+'</div><div class="lab">'+(P.row==='bar'?'◀ ▶ skip 10 s · OK play/pause':esc(f?f.l:''))+'</div></div>'}
+ else if(inIntro())h+='<div class="skipb">SKIP INTRO · OK '+hx({k:'skip',i:I.flash,big:true},true)+'</div>';
+ if(xr)h+=xrayHtml();
  if(P.count>=0&&P.next)h+='<div class="next"><span class="k">NEXT EPISODE</span><b>'+esc('S'+P.next.s+':E'+P.next.e+' · '+P.next.title)+'</b>Playing in '+P.count+'…  (OK now, BACK to stop)'+(APPMODE?'':'<div class="pbs"><span class="pb" data-pk="13">Play now</span><span class="pb" data-pk="27">Stop</span></div>')+'</div>';
  pl.innerHTML=h;
  if(ghostNeeded){if(P.ghost)P.ghost.stop();var pc=$('#pghost');P.ghost=new Ghost(pc);P.ghost.mood='wait';P.ghost.start()}else if(P.ghost){P.ghost.stop();P.ghost=null}}
@@ -424,23 +438,26 @@ video.addEventListener('ended',function(){if(!P.open)return;setProgress(P.fileId
 function closePlayer(silent){if(!P.open)return;if(!silent&&video.duration&&!P.celeb)setProgress(P.fileId,P.t.id,video.currentTime*1000,video.duration*1000,false);P.open=false;if(P.mse){P.mse.stop();P.mse=null}clearInterval(P.saveTick);clearInterval(P.jokeT);clearInterval(P.tokT);clearTimeout(P.countT);if(P.ghost){P.ghost.stop();P.ghost=null}ambient.stop();
  video.pause();video.removeAttribute('src');while(video.firstChild)video.removeChild(video.firstChild);try{video.load()}catch(e){}video.style.display='none';pl.style.display='none';pl.innerHTML='';P.err='';P.subs=null;backBtn();saveSync(true);build();now('idle');
  if(!silent){var t=P.t;if(V.onBack&&t&&!t.stream)openTitle(t.id);else go(S.page)}}
-function seekBy(s){var d=video.duration||0;if(P.seekTo<0)P.seekTo=video.currentTime;P.seekTo=Math.max(0,Math.min(d?d-2:1e9,P.seekTo+s));bump();clearTimeout(P.seekT);P.seekT=setTimeout(function(){video.currentTime=P.seekTo;P.seekTo=-1;video.play().catch(function(){});drawP()},650);drawP()}
+function seekBy(s){var d=video.duration||0;if(P.seekTo<0){P.seekTo=video.currentTime;P.seekPaused=video.paused}P.seekTo=Math.max(0,Math.min(d?d-2:1e9,P.seekTo+s));bump();clearTimeout(P.seekT);P.seekT=setTimeout(function(){video.currentTime=P.seekTo;P.seekTo=-1;if(!P.seekPaused)video.play().catch(function(){});drawP()},650);drawP()}
 function setSpeed(i){P.speed=i%SPEEDS.length;video.playbackRate=SPEEDS[P.speed];toast('Speed '+speedTxt(),1500);bump()}
 function speedTxt(){return SPEEDS[P.speed]+'×'}
 function skipIntro(){if(!P.intro)return;P.skipped=true;video.currentTime=P.intro.e;toast('Skipped the intro',1500);bump()}
 P.key=function(k){
  if(P.count>=0){if(k===KEY.OK){clearTimeout(P.countT);P.count=-1;playTitle(P.t,P.next.id,true)}else if(inK(k,KEY.BACK)){clearTimeout(P.countT);P.count=-1;closePlayer()}return}
  if(P.err||P.celeb){if(inK(k,KEY.BACK)||k===KEY.OK)closePlayer();return}
- if(video.paused&&P.xray&&P.seekTo<0){if(k===KEY.U){P.xi=Math.max(0,P.xi-1);drawP();return}if(k===KEY.D){P.xi=Math.min(xrayList().length-1,P.xi+1);drawP();return}if(inK(k,KEY.BACK)){P.xray=false;P.ctl=true;drawP();return}}
- if(k===KEY.OK||inK(k,KEY.PP)||inK(k,KEY.PLAY)&&video.paused||inK(k,KEY.PAUSE)&&!video.paused){if(video.paused)video.play().catch(function(){});else video.pause();bump()}
- else if(k===KEY.L||inK(k,KEY.RW))seekBy(-10);else if(k===KEY.R||inK(k,KEY.FF))seekBy(10);
- else if(k===KEY.RED)seekBy(-60);else if(k===KEY.GREEN)seekBy(60);
- else if(k===KEY.YELLOW)setSpeed(P.speed+1);
- else if(k===KEY.BLUE){if(inIntro())skipIntro();else toggleSubs()}
- else if(k===KEY.U){video.pause()}
- else if(k===KEY.D){var e=P.t.type==='show'?findEp(P.t,P.fileId):null;if(e&&e.next){setProgress(P.fileId,P.t.id,0,(video.duration||0)*1000,true);playTitle(P.t,e.next.id,true)}else bump()}
- else if(inK(k,KEY.BACK)||inK(k,KEY.STOP))closePlayer();
- else bump()};
+ // the remote's own media keys always do their thing
+ if(inK(k,KEY.PP)||inK(k,KEY.PLAY)&&video.paused||inK(k,KEY.PAUSE)&&!video.paused)return P.act('pp');
+ if(inK(k,KEY.RW))return seekBy(-10);if(inK(k,KEY.FF))return seekBy(10);if(inK(k,KEY.STOP)||inK(k,KEY.BACK))return closePlayer();
+ var shown=P.ctl||video.paused;
+ if(!shown){ // bar hidden: ◀ ▶ skip 10 s, OK pauses (or skips the intro while it is on), anything else just brings the bar up
+  if(k===KEY.L)return seekBy(-10);if(k===KEY.R)return seekBy(10);
+  if(k===KEY.OK){if(inIntro())return skipIntro();return P.act('pp')}
+  P.row='btn';return bump()}
+ var B=pButtons(P.t.type==='show'?findEp(P.t,P.fileId):null);if(P.fi===99)P.fi=B.length-1;if(P.fi>=B.length)P.fi=1;
+ if(k===KEY.OK){if(P.row==='bar')return P.act('pp');return P.act(B[P.fi].k)}
+ if(k===KEY.L||k===KEY.R){var d=k===KEY.L?-1:1;if(P.row==='bar')return seekBy(10*d);P.fi=Math.max(0,Math.min(B.length-1,P.fi+d));return bump()}
+ if(k===KEY.U){P.row='bar';return bump()}if(k===KEY.D){P.row='btn';return bump()}
+ bump()};
 
 // ---- subtitles: OpenSubtitles through the Pi (your key and login from the phone app's settings), English, as a <track>
 function toggleSubs(){var tr=video.textTracks&&video.textTracks[0];if(!tr)return toast(get('subs')?'No subtitles found for this one':'Subtitles are off in Settings',2500);tr.mode=tr.mode==='showing'?'hidden':'showing';toast('Subtitles '+(tr.mode==='showing'?'on':'off'),1500)}
@@ -464,7 +481,7 @@ var people={};
 function xrayList(){return (P.t&&P.t.cast||[]).slice(0,14)}
 function xrayHtml(){var t=P.t,L=xrayList(),d=video.duration||0,left=Math.max(0,d-(video.currentTime||0))/(SPEEDS[P.speed]||1),end=new Date(Date.now()+left*1000);
  var h='<div class="xray"><h3>X-RAY</h3><div class="t">'+esc(t.title)+'</div><div class="ends">Ends at '+('0'+end.getHours()).slice(-2)+':'+('0'+end.getMinutes()).slice(-2)+' · '+Math.round(left/60)+' min left'+(t.rating?' · ★ '+(+t.rating).toFixed(1):'')+'</div><div class="sec">Cast</div>';
- var sel=L[P.xi];L.forEach(function(c,i){h+='<div class="p'+(i===P.xi?' f':'')+'">'+(c.photo?'<img src="'+img(c.photo,'w185')+'" alt="">':'<img alt="">')+'<div><b>'+esc(c.name)+'</b><small>'+esc(c.role?'as '+c.role:'')+'</small></div></div>'});
+ var sel=L[P.xi];L.forEach(function(c,i){h+='<div class="p">'+(c.photo?'<img src="'+img(c.photo,'w185')+'" alt="">':'<img alt="">')+'<div><b>'+esc(c.name)+'</b><small>'+esc(c.role?'as '+c.role:'')+'</small></div></div>'});
  if(sel&&people[sel.name])h+='<div class="sec" style="margin-top:12px">'+esc(sel.name)+' is also in</div><div class="also">'+esc(people[sel.name])+'</div>';
  else if(sel&&tmdbKey())loadPerson(sel.name);
  if(!L.length)h+='<div style="color:var(--tx2);font-size:14px">No cast details for this one.</div>';
@@ -488,7 +505,7 @@ function command(c){var cmd=c.cmd||'',arg=c.arg||'';report('cmd '+cmd+' '+arg);
  if(cmd==='home'||cmd==='search'||cmd==='settings'||cmd==='movies'||cmd==='tv'||cmd==='requests'){if(P.open)closePlayer(true);if(cmd==='search')showSearch(arg);else go(cmd);return}
  if(!P.open){if(cmd==='resume'||cmd==='toggle'){var c0=S.titles.filter(function(t){return t.started&&!t.done}).sort(by('lastAt',-1))[0];if(c0){ghostSay('Resuming '+c0.title);openTitle(c0.id);playTitle(c0,c0.play)}}return}
  if(cmd==='pause')video.pause();else if(cmd==='resume')video.play().catch(function(){});else if(cmd==='toggle'){if(video.paused)video.play().catch(function(){});else video.pause()}
- else if(cmd==='stop')closePlayer();else if(cmd==='next')P.key(KEY.D);else if(cmd==='seek')seekBy(+arg||0);else if(cmd==='restart')video.currentTime=0;
+ else if(cmd==='stop')closePlayer();else if(cmd==='next')P.act('next');else if(cmd==='seek')seekBy(+arg||0);else if(cmd==='restart')video.currentTime=0;
  else if(cmd==='speed'){var i=SPEEDS.indexOf(+arg);setSpeed(i<0?P.speed+1:i)}else if(cmd==='subs')toggleSubs();else if(cmd==='skip')skipIntro();else if(cmd==='xray'){video.pause()}
  bump()}
 function listen(){if(!PI)return;fetch('/api/cmd/wait').then(function(r){return r.json()}).then(function(j){(j.cmds||[]).forEach(function(c){try{command(c)}catch(e){report('cmd failed: '+e.message)}});setTimeout(listen,50)}).catch(function(){setTimeout(listen,3000)})}
@@ -497,7 +514,7 @@ function fromUrl(){var m=/[?&](play|open|search)=([^&]*)/.exec(location.search);
 
 // ------------------------------------------------------------------ the tour (first time, and from Settings)
 var tour={on:false,i:0,pages:[['Hey, I\'m Ghost. Welcome to Gflix.','Your films and shows from Google Drive, with my colours. The rail down the left is HOME, FILMS, SHOWS, SEARCH, SURPRISE'+(PI?', REQUESTS':'')+' and SETTINGS: press LEFT from the first card of any row to get to it.'],
- ['The remote.','OK opens a title or plays it. While a film plays: OK pauses (and shows X-Ray: who\'s in it), ◀ ▶ skip 10 s, RED/GREEN 60 s, ▼ next episode, YELLOW changes the speed, BLUE skips an intro or toggles subtitles, BACK leaves.'],
+ ['The remote.','OK opens a title or plays it. While a film plays: ◀ ▶ skip 10 s, OK pauses and shows X-Ray (who\'s in it). Press any button for the bar: ◀ ▶ move along it, OK presses a button, ▲ goes up to the time bar. BACK leaves.'],
  ['Feeling lucky?','SURPRISE on the rail (or YELLOW on any page) and I\'ll pick something you haven\'t seen. Rows like Top 10, Because you watched and 4K & HDR come from what\'s in your Drive.'],
  [PI?'Just ask me.':'Settings.',PI?'Say “play Inception on Gflix” to Ghost, or pause, skip, next episode: Home Assistant drives this TV. Search finds anything on TMDB too, and Request sends it to the laptop to download.':'Pick who\'s watching, change the look (the colours follow the poster, or Blue Dream), subtitles, and test the connection.']]};
 tour.start=function(force){if(!force&&get('tour'))return;tour.on=true;tour.i=0;tour.draw()};

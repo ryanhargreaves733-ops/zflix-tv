@@ -196,3 +196,22 @@ body{position:relative;transform-origin:0 0;width:1280px;height:720px;overflow:h
 #player .bar.big{height:10px}
 #ghostsay{position:absolute;right:30px;top:22px;z-index:6;max-width:420px;padding:10px 16px;border-radius:16px 16px 6px 16px;background:linear-gradient(var(--glassHi),var(--glass));border:1px solid var(--p35);font-size:14px;font-weight:600;display:none}
 #ghostsay b{color:var(--p)}
+
+/* player controls: the music app's hexagon buttons in a bar along the bottom (2026-12-10) */
+#hxlit .s1{stop-color:var(--p)}#hxlit .s2{stop-color:var(--pa)}
+.hx{position:relative;width:48px;height:54px;display:inline-flex;align-items:center;justify-content:center;flex:none;pointer-events:auto}
+.hx svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.hx path{fill:url(#hxglass);stroke:rgba(255,255,255,.16);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.hx .mdi{position:relative;font-size:24px;color:var(--tx)}
+.hx.lit path{fill:url(#hxlit);stroke:rgba(255,255,255,.25)}.hx.lit .mdi{color:var(--on)}
+.hx.lit::before{content:"";position:absolute;inset:-16px;border-radius:50%;background:radial-gradient(var(--p35),transparent 68%)}
+.hx.big{width:66px;height:74px}.hx.big .mdi{font-size:36px}
+.hx.on{filter:drop-shadow(0 0 10px var(--p))}.hx.on path{stroke:#fff;stroke-width:2.5}
+.hx.dim{opacity:.4}
+#player .bot{padding:70px 60px 26px}
+#player .prog .bar{transition:height .15s}#player .prog.on .bar{height:9px}#player .prog.on .bar i:after{width:18px;height:18px;top:-5px;right:-9px;box-shadow:0 0 14px var(--p)}
+#player .times{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--tx2);margin-top:8px;font-variant-numeric:tabular-nums;font-weight:600}
+#player .times .nx{flex:1;text-align:center;font-size:11px;font-weight:800;letter-spacing:.14em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--tx)}
+#player .ctl{display:flex;align-items:center;justify-content:center;gap:26px;margin-top:14px}
+#player .lab{text-align:center;font-size:12px;font-weight:800;letter-spacing:.22em;text-transform:uppercase;color:var(--p);margin-top:10px;height:16px}
+#player .skipb{position:absolute;right:60px;bottom:40px;display:flex;align-items:center;gap:12px;font-size:12px;font-weight:800;letter-spacing:.22em;color:var(--tx);text-shadow:0 2px 8px #000}
