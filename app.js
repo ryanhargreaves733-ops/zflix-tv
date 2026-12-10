@@ -410,7 +410,7 @@ function drawP(){if(!P.open)return;var t=P.t,e=t.type==='show'?findEp(t,P.fileId
  if(P.err)h+='<div class="msg">'+ico(I.alert)+esc(P.err)+'<br><br><span style="color:var(--tx2)">Press BACK to go back.</span>'+(APPMODE?'':'<div class="pbs"><span class="pb" data-pk="27">&#8249; Back</span></div>')+'</div>';
  if(P.celeb)h+='<div class="celeb">That\'s a wrap! 🎬<small>'+esc(t.type==='show'?'You finished '+t.title:'Another one off the list')+'</small></div>';
  var xr=video.paused&&!P.loading&&P.seekTo<0&&P.xray;
- if((P.ctl||video.paused)&&!xr){h+='<div class="top"><b>'+esc(t.title)+'</b><span>'+(e?esc('S'+e.ep.s+':E'+e.ep.e+' · '+e.ep.title):esc(metaLine(t)))+'</span>'+(P.speed?'<span class="spd">'+SPEEDS[P.speed]+'×</span>':'')+'</div>';
+ if(P.ctl||video.paused){if(!xr)h+='<div class="top"><b>'+esc(t.title)+'</b><span>'+(e?esc('S'+e.ep.s+':E'+e.ep.e+' · '+e.ep.title):esc(metaLine(t)))+'</span>'+(P.speed?'<span class="spd">'+SPEEDS[P.speed]+'×</span>':'')+'</div>';
   var intro=P.intro&&d?'<span class="intro" style="left:'+(P.intro.s/d*100)+'%;width:'+((P.intro.e-P.intro.s)/d*100)+'%"></span>':'';
   var B=pButtons(e);if(P.fi===99)P.fi=B.length-1;if(P.fi>=B.length)P.fi=1;var f=B[P.fi];
   h+='<div class="bot"><div class="prog'+(P.row==='bar'?' on':'')+'"><div class="bar">'+intro+'<u style="width:'+(d?Math.min(100,buf/d*100):0)+'%"></u><i style="width:'+(d?c/d*100:0)+'%"></i></div>'+
