@@ -27,6 +27,7 @@ HA = "http://127.0.0.1:8123"
 HA_TOKEN_F = Path.home() / ".config/ghost/ha_token"
 ARR_F = Path.home() / ".config/gflix/arr.json"
 LIGHTS = ["light.bedroom_bedroom_main", "light.bedroom_light_strip"]
+TV_ENTITY = "media_player.living_room_tv"                    # the Hisense (HA's "Bedroom TV" since the swap)
 DRIVE = "https://www.googleapis.com/drive/v3/files/"
 BLOCK = 4 * 1024 * 1024          # one Drive request
 CONNS = 4                        # Drive connections at once per film
@@ -429,6 +430,29 @@ async def lights_off(_):
     return J({"ok": True})
 
 
+@routes.post("/api/sleep")
+async def sleep_now(_):
+    """The sleep timer went off: the lights back to how they were, then off, and the TV to standby a moment later."""
+    st = LIGHTS_STATE
+    try:
+        if st["on"]:
+            st["on"] = False
+            await ha("POST", "/api/services/scene/turn_on", {"entity_id": "scene." + AMB_SCENE})
+            await asyncio.sleep(1)
+        await ha("POST", "/api/services/light/turn_off", {"entity_id": LIGHTS})
+    except Exception as e:
+        await log("sleep lights: %r" % e)
+
+    async def tv_off():
+        await asyncio.sleep(3)
+        try:
+            await ha("POST", "/api/services/media_player/turn_off", {"entity_id": TV_ENTITY})
+        except Exception as e:
+            await log("sleep tv off: %r" % e)
+    asyncio.ensure_future(tv_off())
+    return J({"ok": True})
+
+
 # ---------------------------------------------------------------- Radarr / Sonarr: requests and their progress
 def arr_conf(movie):
     try:
@@ -562,12 +586,43 @@ async def srt(req):
     return web.Response(text=body, content_type="text/vtt", headers={"Cache-Control": "no-store"})
 
 
+OS_CONF = Path.home() / ".config/gflix/os.json"
+
+
+def os_conf():
+    """The Pi's own OpenSubtitles key and optional account (never logged)."""
+    try:
+        return json.loads(OS_CONF.read_text())
+    except Exception:
+        return {}
+
+
+@routes.get("/api/subs/ready")
+async def subs_ready(_):
+    """Does this Pi have an OpenSubtitles key for the TV to use?"""
+    c = os_conf()
+    return J({"key": bool(c.get("key")), "account": bool(c.get("user"))})
+
+
 @routes.route("*", "/os/{path:.*}")
 async def opensubs(req):
     """OpenSubtitles.com's API through the Pi (the TV's page can't call it straight). The key and login come from the TV."""
     hdr = {k: v for k, v in req.headers.items() if k in ("Api-Key", "Authorization", "Content-Type", "Accept")}
     hdr["User-Agent"] = "Gflix v1"
     body = await req.read() if req.can_read_body else None
+    # 2026-12-11: the TV needs no key of its own any more: the Pi holds one (~/.config/gflix/os.json: key, and user/pass
+    # when an account should raise the daily download limit), the same way the phone app ships its free key
+    osc = os_conf()
+    if not hdr.get("Api-Key") and osc.get("key"):
+        hdr["Api-Key"] = osc["key"]
+    if req.match_info["path"] == "login" and osc.get("user"):
+        try:
+            d = json.loads(body or b"{}")
+        except Exception:
+            d = {}
+        if not d.get("username"):
+            body = json.dumps({"username": osc["user"], "password": osc.get("pass", "")}).encode()
+            hdr["Content-Type"] = "application/json"
     async with http().request(req.method, "https://api.opensubtitles.com/api/v1/" + req.match_info["path"], params=req.query, data=body,
                               headers=hdr, timeout=aiohttp.ClientTimeout(total=30)) as r:
         data = await r.read()

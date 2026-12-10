@@ -13,7 +13,7 @@
 'use strict';
 var API='https://www.googleapis.com/drive/v3/',UP='https://www.googleapis.com/upload/drive/v3/files/',TM='https://api.themoviedb.org/3/',IMG='https://image.tmdb.org/t/p/';
 var KEY={L:37,U:38,R:39,D:40,OK:13,BACK:[8,27,461,10009,166],PLAY:[415,250,179],PAUSE:[19],PP:[10252,463],FF:[417,228],RW:[412,227],STOP:[413],RED:403,GREEN:404,YELLOW:405,BLUE:406,INFO:457};
-var VERSION='1.0';
+var VERSION='1.1';
 function inK(k,list){return list.indexOf(k)>=0}
 // served from the Pi? then the Pi's relay, lights, commands and requests are there (same origin)
 var PI=/:8794$/.test(location.host)||/[?&]pi=1/.test(location.search);
@@ -218,7 +218,7 @@ document.addEventListener('click',function(ev){if(boot.on||!V)return;if(needFull
  if(el&&el.tagName==='INPUT'){el.focus();return}act()},true);
 
 // ------------------------------------------------------------------ pages
-var PAGES=[['home','HOME',I.home],['movies','FILMS',I.movie],['tv','SHOWS',I.tv],['search','SEARCH',I.search],['surprise','SURPRISE',I.dice]];
+var PAGES=[['home','HOME',I.home],['movies','FILMS',I.movie],['tv','SHOWS',I.tv],['collections','SETS','F0770'],['search','SEARCH',I.search],['surprise','SURPRISE',I.dice]];
 if(PI)PAGES.push(['requests','REQUESTS',I.download]);PAGES.push(['settings','SETTINGS',I.cog]);
 function navHtml(){var p=prof();return '<nav class="rail"><div class="logo"><canvas id="railghost" width="116" height="116"></canvas><b>GFLIX</b></div>'+PAGES.map(function(pg){return '<a class="nav'+(S.page===pg[0]?' on':'')+'" data-nav="'+pg[0]+'">'+ico(pg[2])+'<span>'+pg[1]+'</span></a>'}).join('')+'<div class="who"><i>'+esc(p.avatar||'')+'</i>'+esc((p.name||'').toUpperCase())+'</div></nav>'}
 function card(t,r,c,row){var tag='';if(t.stream)tag='<span class="tag">'+esc(t.svc)+'</span>';else if(row&&row.tagNew&&Date.now()-(t.added||0)<7*86400000)tag='<span class="tag p">NEW</span>';else if(t.uhd&&row&&row.title!=='4K & HDR')tag='<span class="tag">4K</span>';
@@ -261,7 +261,7 @@ function openTitle(id){var t=S.byId[id];if(!t)return;var back=S.page;
    html+='<div class="eps"><div class="btns" style="margin:0 0 8px">'+t.seasons.map(function(s,i){acts['s'+i]=function(){season=s.n;draw();V.r=r;paint()};return '<div class="btn small'+(s.n===season?' lit':'')+'" data-r="'+r+'" data-c="'+i+'" data-a="s'+i+'">'+esc(s.name)+'</div>'}).join('')+'</div><div class="epsin">';r++;
    se.eps.forEach(function(e,i){acts['e'+i]=function(){playTitle(t,e.id)};var st=e.done?'✓ Watched · ':e.pos>30000?'Resume at '+Math.floor(e.pos/60000)+' min · ':'';var pb=e.pos>30000&&!e.done&&e.dur?'<div class="pb"><i style="width:'+Math.round(100*e.pos/e.dur)+'%"></i></div>':'';
     html+='<div class="ep" data-r="'+(r+i)+'" data-c="0" data-a="e'+i+'">'+(e.still?'<img src="'+esc(e.still)+'" alt="">':'<img alt="">')+'<div><b>'+e.e+'.  '+esc(e.title)+(tvOK(e)?'':' <small style="display:inline;color:var(--tx2)">(no TV copy yet)</small>')+'</b><small>'+esc(st+e.ov)+'</small>'+pb+'</div></div>'});
-   html+='</div></div>'}
+   html+=(window.titleExtras?titleExtras(t,r+se.eps.length,acts):'')+'</div></div>'}else if(window.titleExtras){var tx=titleExtras(t,r,acts);if(tx)html+='<div class="eps"><div class="epsin">'+tx+'</div></div>'}
   html+='</div>';var kr=keep?V.r:0,kc=keep?V.c[V.r]:0;mount(html,acts,{onBack:function(){go(back)},r:kr,c:kc});fitEps();if(t.poster)posterGlow(t.poster);
   if(t.meta&&t.meta.id)whereToWatch(t.meta.type==='movie'?'movie':'tv',t.meta.id,true)}
  draw()}
@@ -330,7 +330,7 @@ kb.key=function(k){if(!kb.on)return false;var cols=kb.row<3?kb.ROWS[kb.row].leng
 function showSearch(q0){var acts={open:function(e){openTitle(e.getAttribute('data-id'))},q:function(){kb.live=function(v){run(v,true)};kb.open(SQ.q||'',function(v){kb.live=null;run(v)})}};
  var res=[];function run(q,live){SQ.q=q;q=(q||'').trim().toLowerCase();res=q.length<2?[]:S.titles.concat(Object.keys(S.byId).map(function(k){return S.byId[k]}).filter(function(t){return t.stream})).filter(function(t){return (t.title+' '+t.year+' '+t.genres.join(' ')+' '+t.cast.map(function(c){return c.name}).join(' ')).toLowerCase().indexOf(q)>=0}).slice(0,36);
   draw(q,live);if(!live&&q.length>=2&&tmdbKey()&&res.length<18){var want=q;tmdb('search/multi','query='+encodeURIComponent(q)+'&include_adult=false').then(function(j){if(SQ.q.trim().toLowerCase()!==want)return;var own={};res.forEach(function(t){own[t.id]=1;if(t.meta)own['s:'+(t.meta.type==='movie'?'movie':'tv')+':'+t.meta.id]=1});
-   (j.results||[]).filter(function(x){return (x.media_type==='movie'||x.media_type==='tv')&&x.poster_path}).forEach(function(x){x.media=x.media_type;var t=streamTitle(x,'');if(!own[t.id]&&res.length<36){own[t.id]=1;res.push(t)}});draw(q,false)}).catch(function(){})}}
+   (j.results||[]).filter(function(x){return ((x.media_type==='movie'||x.media_type==='tv')&&x.poster_path)||(x.media_type==='person'&&x.profile_path&&window.personTitle)}).forEach(function(x){x.media=x.media_type;var t=x.media_type==='person'?personTitle(x):streamTitle(x,'');if(!own[t.id]&&res.length<36){own[t.id]=1;res.push(t)}});draw(q,false)}).catch(function(){})}}
  function draw(q,live){var html=navHtml()+'<div class="main"><div class="search"><input id="q" placeholder="Search films, shows, people, genres" value="'+esc(SQ.q||'')+'" data-r="0" data-c="0" data-a="q" readonly><span id="qn">'+(q.length<2?'':res.length+' results')+'</span></div><div class="grid"><div class="gin">'+res.map(function(t,i){return card(t,1+Math.floor(i/9),i%9,null)}).join('')+'</div></div></div>';
   var keepR=V.r,keepC=V.c[V.r];mount(html,acts,{r:live?0:keepR,c:live?0:keepC,onBack:function(){go('home')}});if(live)kb.draw()}
  SQ.q=q0||'';run(SQ.q);if(!q0)acts.q()}
@@ -340,11 +340,12 @@ function showSettings(r0){var ps=S.sync&&S.sync.profiles||{};var ids=Object.keys
  html+='<div class="sec">Who\'s watching</div><div class="btns">'+ids.map(function(id,i){acts['p'+i]=function(){S.pid=id;put('pid',id);build();toast('Watching as '+(ps[id].name||''));go('home')};return '<div class="btn'+(id===S.pid?' lit':'')+'" data-r="'+r+'" data-c="'+i+'" data-a="p'+i+'">'+(ps[id].kids?ico(I.child):'')+esc((ps[id].avatar?ps[id].avatar+' ':'')+(ps[id].name||'Profile'))+'</div>'}).join('')+'</div>';r++;
  html+='<div class="sec">Look</div><div class="btns"><div class="btn" data-r="'+r+'" data-c="0" data-a="look">'+ico(I.palette)+esc(LOOKS.filter(function(l){return l[0]===lookName()})[0][1])+'</div><div class="pal"><i style="color:var(--p);background:var(--p)"></i><i style="color:var(--a);background:var(--a)"></i></div></div><p>'+(lookName()==='room'?'The colours follow the bedroom lights, like the Ghost app\'s Room Glow.':lookName()==='poster'?'The colours come from the poster you\'re looking at.':'Ghost\'s own Blue Dream colours.')+'</p>';r++;
  acts.look=function(){var ls=LOOKS.filter(function(l){return PI||l[0]!=='room'});var n=ls[(ls.map(function(l){return l[0]}).indexOf(lookName())+1)%ls.length][0];put('look',n);applyLook();showSettings(r0)};
- var subsOn=!!get('subs'),ambOn=!!get('ambient'),osOK=!!(S.auth&&S.auth.settings&&S.auth.settings.osKey);
+ var subsOn=!!get('subs'),ambOn=!!get('ambient'),osOK=!!(window.osKey&&(osKey()||S.osPi));
  html+='<div class="sec">Playing</div><div class="btns"><div class="btn'+(subsOn?' lit':'')+'" data-r="'+r+'" data-c="0" data-a="subs">'+ico(I.cc)+'Subtitles: '+(subsOn?'on':'off')+'</div>'+(PI?'<div class="btn'+(ambOn?' lit':'')+'" data-r="'+r+'" data-c="1" data-a="amb">'+ico(I.bulb)+'Ambient lights: '+(ambOn?'on':'off')+'</div>':'')+'<div class="btn" data-r="'+r+'" data-c="2" data-a="speed">'+ico(I.speed)+'Test connection speed</div></div><p>'+(PI?(osOK?'Subtitles come from OpenSubtitles (your key, set in the phone app). ':'Subtitles need an OpenSubtitles key in the phone app\'s settings, then link the TV again. ')+'Ambient lights: the bedroom lights follow the colours of the film, like the phone app does. ':'')+'Playback speed: YELLOW while a film plays.</p>';r++;
  acts.subs=function(){put('subs',!subsOn);showSettings(r0)};acts.amb=function(){put('ambient',!ambOn);if(ambOn&&P.open)ambient.stop();showSettings(r0)};acts.speed=speedTest;
  html+='<div class="sec">Library</div><div class="btns"><div class="btn" data-r="'+r+'" data-c="0" data-a="reload">'+ico(I.refresh)+'Reload library</div><div class="btn" data-r="'+r+'" data-c="1" data-a="folders">'+ico(I.folder)+'Change folders</div><div class="btn" data-r="'+r+'" data-c="2" data-a="unlink">'+ico(I.link)+'Link this TV again</div><div class="btn" data-r="'+r+'" data-c="3" data-a="tour">'+ico(I.ghost)+'Show the tour</div></div><p>This TV finds the films in your Movies and TV folders by itself and checks again every few hours. Reload library looks for new ones now.</p>';r++;
  acts.reload=function(){loadAll(true).then(function(){go('home')}).catch(function(e){toast('Couldn\'t reload: '+e.message,5000);go('home')})};acts.folders=function(){S.auth.folders=null;put('auth',S.auth);folderPicker().then(function(){return loadAll(true)}).then(function(){go('home')})};acts.unlink=function(){S.auth=null;put('auth',null);showLink()};acts.tour=function(){tour.start(true)};
+ if(window.settingsExtras){var sx=settingsExtras(r,acts,r0);html+=sx.html;r=sx.r}
  html+='</div></div></div>';mount(html,acts,{r:r0||0,onBack:function(){go('home')}})}
 // how fast Drive delivers here: one connection, then four at once (the player's way); on the Pi it's the Pi's own line
 function speedTest(){var t=S.titles.filter(function(x){return x.type==='movie'&&x.files.some(tvOK)})[0];if(!t)return toast('No film to test with');var f=t.files.filter(tvOK)[0];toast('Testing… (about 15 seconds)',15000);
@@ -387,7 +388,7 @@ function playTitle(t,fileId,fromStart){
   clearInterval(P.saveTick);P.saveTick=setInterval(function(){if(!video.paused&&video.duration){setProgress(P.fileId,t.id,video.currentTime*1000,video.duration*1000,false);now('playing')}},15000);
   clearInterval(P.jokeT);P.joke=JOKES[Math.floor(Math.random()*JOKES.length)];P.jokeT=setInterval(function(){P.joke=JOKES[Math.floor(Math.random()*JOKES.length)];if(P.loading)drawP()},5000);
   clearInterval(P.tokT);P.tokT=setInterval(function(){token(true).catch(function(e){report('token refresh: '+e.message)})},40*60000);
-  if(get('subs'))subtitles(t,fileId);if(PI&&get('ambient'))ambient.start();
+  if(get('subs')&&!window.sidecarSubs)subtitles(t,fileId);if(PI&&get('ambient'))ambient.start();
   bump();drawP();now('playing');if(start>0)toast('Resumed from '+fmt(start))}).catch(function(e){report('cant play: '+e.message);toast('Can\'t play: '+e.message,5000)})}
 // the bar along the bottom, like any TV player: ◀ ▶ walk along these, OK presses one; ▲ goes up to the time bar (◀ ▶ then skip 10 s)
 function pButtons(e){var b=[{k:'rw10',i:I.rw10,l:'10 seconds back'},{k:'pp',i:video.paused?I.play:I.pause,l:video.paused?'Play':'Pause',big:true},{k:'ff10',i:I.ff10,l:'10 seconds on'}];
@@ -507,7 +508,7 @@ function command(c){var cmd=c.cmd||'',arg=c.arg||'';report('cmd '+cmd+' '+arg);
  if(!P.open){if(cmd==='resume'||cmd==='toggle'){var c0=S.titles.filter(function(t){return t.started&&!t.done}).sort(by('lastAt',-1))[0];if(c0){ghostSay('Resuming '+c0.title);openTitle(c0.id);playTitle(c0,c0.play)}}return}
  if(cmd==='pause')video.pause();else if(cmd==='resume')video.play().catch(function(){});else if(cmd==='toggle'){if(video.paused)video.play().catch(function(){});else video.pause()}
  else if(cmd==='stop')closePlayer();else if(cmd==='next')P.act('next');else if(cmd==='seek')seekBy(+arg||0);else if(cmd==='restart')video.currentTime=0;
- else if(cmd==='speed'){var i=SPEEDS.indexOf(+arg);setSpeed(i<0?P.speed+1:i)}else if(cmd==='subs')toggleSubs();else if(cmd==='skip')skipIntro();else if(cmd==='xray'){video.pause()}
+ else if(cmd==='speed'){var sv=parseFloat(arg);if(sv>0&&window.setRate)setRate(Math.min(2,Math.max(0.5,sv)));else setSpeed(P.speed+1)}else if(cmd==='subs')toggleSubs();else if(cmd==='skip')skipIntro();else if(cmd==='xray'){video.pause()}
  bump()}
 function listen(){if(!PI)return;fetch('/api/cmd/wait').then(function(r){return r.json()}).then(function(j){(j.cmds||[]).forEach(function(c){try{command(c)}catch(e){report('cmd failed: '+e.message)}});setTimeout(listen,50)}).catch(function(){setTimeout(listen,3000)})}
 // opened with ?play=<title> (Home Assistant launching the app to play something): go straight to it once the library is in
