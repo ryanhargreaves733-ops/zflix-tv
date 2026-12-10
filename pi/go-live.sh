@@ -11,7 +11,7 @@ echo
 echo "3/6 GitHub Pages (bro's TV)"
 git add -A && git commit -qm "Gflix 1.1: X-Ray v2, actor pages, Top 10, player options, subtitles v2, clock, sleep timer
 
-Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>" || true
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" || true
 git push
 echo "4/6 Ghost's prompt (Pi + laptop copy) and restart ghost-brain"
 python3 pi/ghost-prompt-1.1.py ~/HA-App/brain/ghostbrain.py || true
