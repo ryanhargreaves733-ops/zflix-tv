@@ -501,6 +501,7 @@ function command(c){var cmd=c.cmd||'',arg=c.arg||'';report('cmd '+cmd+' '+arg);
   var ep=null;if(sp&&t.type==='show'){ep=(t.flat||[]).filter(function(x){return x.s===sp.s&&x.e===sp.e})[0];if(!ep){ghostSay(t.title+' has no series '+sp.s+' episode '+sp.e+' in your Drive',6000);return}}
   if(cmd==='open'&&!ep){ghostSay(t.title);if(P.open)closePlayer(true);openTitle(t.id);return}
   ghostSay((ep?'Playing ':t.started?'Resuming ':'Playing ')+t.title+(ep?' · S'+ep.s+':E'+ep.e:''));if(P.open)closePlayer(true);openTitle(t.id);playTitle(t,ep?ep.id:t.play);return}
+ if(cmd==='reload'){location.reload();return}
  if(cmd==='surprise'){if(P.open)closePlayer(true);surprise();return}
  if(cmd==='home'||cmd==='search'||cmd==='settings'||cmd==='movies'||cmd==='tv'||cmd==='requests'){if(P.open)closePlayer(true);if(cmd==='search')showSearch(arg);else go(cmd);return}
  if(!P.open){if(cmd==='resume'||cmd==='toggle'){var c0=S.titles.filter(function(t){return t.started&&!t.done}).sort(by('lastAt',-1))[0];if(c0){ghostSay('Resuming '+c0.title);openTitle(c0.id);playTitle(c0,c0.play)}}return}
