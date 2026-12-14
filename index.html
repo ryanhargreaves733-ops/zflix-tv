@@ -2,17 +2,26 @@
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=1280,height=720,initial-scale=1">
-<title>Zflix</title>
-<link rel="stylesheet" href="app.css?v=17">
+<title>Gflix</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="app.css?v=1">
 </head>
 <body>
+<div id="bg"><canvas id="bd" width="640" height="360"></canvas></div>
 <div id="app"></div>
-<video id="video" playsinline></video>
+<svg width="0" height="0" style="position:absolute"><defs>
+  <linearGradient id="hxlit" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="s1"/><stop offset="1" class="s2"/></linearGradient>
+  <linearGradient id="hxglass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".084"/><stop offset="1" stop-color="#fff" stop-opacity=".065"/></linearGradient>
+</defs></svg>
+<video id="video" playsinline crossorigin="anonymous"></video>
 <div id="player"></div>
 <div id="toast"></div>
 <script src="config.js?v=17"></script>
+<script src="theme.js?v=1"></script>
+<script src="ghost.js?v=1"></script>
 <script src="mp4box.all.min.js?v=1"></script>
-<script src="player.js?v=18"></script>
+<script src="player.js?v=2"></script>
 <script src="scan.js?v=20"></script>
-<script src="app.js?v=21"></script>
+<script src="app.js?v=1"></script>
+<script src="more.js?v=1"></script>
 </body></html>
