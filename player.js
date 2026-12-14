@@ -9,8 +9,10 @@
  *
  *  2. ZPlayer (no server, e.g. GitHub Pages): Google refuses a sign-in inside a video address, so the app downloads the
  *     file itself in pieces, mp4box.js re-packages them into streaming segments and Media Source Extensions hand them
- *     to the <video>. 4 connections, 4 MB pieces in file order; 1 MB pieces until 8 s are ready so the picture starts
- *     fast. Only ~90 s ahead is kept and watched video is dropped, because the TV has little memory.
+ *     to the <video>. 6 connections, up to 10 x 4 MB pieces requested ahead, in file order; 1 MB pieces until 8 s are
+ *     ready so the picture starts fast. Up to 4 minutes ahead is kept (Ryan, 2026-12-14: TV-only playback has to
+ *     hold up without the Pi); if the TV says its buffer is full, it keeps a little under that from then on.
+ *     Watched video is dropped, because the TV has little memory.
  */
 'use strict';
 function GRelay(video,fileId,opts){
@@ -24,7 +26,7 @@ function GRelay(video,fileId,opts){
  var tok=setInterval(function(){if(!stopped)opts.handToken().catch(function(e){opts.report('token hand-over: '+e.message)})},20*60000);
 }
 function ZPlayer(video,fileId,opts){
- var self=this,CHUNK=4*1048576,SMALL=1048576,CONN=4,AHEAD=90,BEHIND=20,API='https://www.googleapis.com/drive/v3/files/'+fileId+'?alt=media&supportsAllDrives=true';
+ var self=this,CHUNK=4*1048576,SMALL=1048576,CONN=6,WINDOW=10,AHEAD=240,BEHIND=20,API='https://www.googleapis.com/drive/v3/files/'+fileId+'?alt=media&supportsAllDrives=true';
  var ms=new MediaSource(),mp4=MP4Box.createFile(),size=0,next=0,stopped=false,ready=false,done=false,sbs=[],url=URL.createObjectURL(ms);
  var gen=0,q=0,fl={},nfl=0,got={},jumpTo=null,skipSeek=false;
  self.kind='mse';
@@ -48,10 +50,10 @@ function ZPlayer(video,fileId,opts){
    if(n!==exp){reset(n);break}
    next=n}
   if(size&&next>=size){if(!done){done=true;try{mp4.flush()}catch(e){}}return}
-  while(nfl<CONN&&(!size||q<size)&&q-next<CONN*CHUNK&&!(ready&&ahead()>AHEAD)){var c=ahead()<8?SMALL:CHUNK,a=q,b=size?Math.min(size,a+c)-1:a+c-1;q=b+1;piece(a,b,gen,0)}}
+  while(nfl<CONN&&(!size||q<size)&&q-next<WINDOW*CHUNK&&!(ready&&ahead()>AHEAD)){var c=ahead()<8?SMALL:CHUNK,a=q,b=size?Math.min(size,a+c)-1:a+c-1;q=b+1;piece(a,b,gen,0)}}
  function feed(sb){if(sb.updating||!sb.queue.length||ms.readyState!=='open')return;
   var t=video.currentTime;if(sb.buffered.length&&sb.buffered.start(0)<t-BEHIND-10){try{sb.remove(0,t-BEHIND);return}catch(e){}}
-  var seg=sb.queue.shift();try{sb.appendBuffer(seg.buf)}catch(e){if(e.name==='QuotaExceededError'){sb.queue.unshift(seg);try{sb.remove(0,Math.max(0,t-5))}catch(x){}}else fail('append: '+e.message)}}
+  var seg=sb.queue.shift();try{sb.appendBuffer(seg.buf)}catch(e){if(e.name==='QuotaExceededError'){sb.queue.unshift(seg);var held=ahead();if(held>30&&held-10<AHEAD){AHEAD=Math.round(held-10);opts.report('TV buffer full at '+Math.round(held)+'s ahead: keeping '+AHEAD+'s')}try{sb.remove(0,Math.max(0,t-5))}catch(x){}}else fail('append: '+e.message)}}
  function allDone(){if(done&&ms.readyState==='open'&&sbs.every(function(sb){return sb.last&&!sb.queue.length&&!sb.updating}))try{ms.endOfStream()}catch(e){}}
  mp4.onError=function(e){fail('not an MP4 this TV can play ('+e+')')};
  mp4.onReady=function(info){
