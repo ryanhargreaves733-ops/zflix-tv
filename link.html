@@ -27,11 +27,11 @@ function hex(buf){var a=new Uint8Array(buf),s='';for(var i=0;i<a.length;i++)s+=(
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 
 function ask(msg,cls){
- v.innerHTML='<h1>Link your TV</h1><p>Type the 10-digit code shown on the TV, then sign in with the Google account that has the films.</p>'+
-  '<input id="c" inputmode="numeric" autocomplete="off" maxlength="11" placeholder="00000 00000">'+
+ v.innerHTML='<h1>Link your TV</h1><p>Type the code shown on the TV, then sign in with the Google account that has the films.</p>'+
+  '<input id="c" inputmode="numeric" autocomplete="off" maxlength="11" placeholder="000 000">'+
   '<button id="go">Sign in with Google</button>'+(msg?'<div class="msg '+(cls||'')+'">'+esc(msg)+'</div>':'');
  var c=document.getElementById('c');var pre=new URLSearchParams(location.search).get('tv');if(pre)c.value=pre;
- document.getElementById('go').onclick=function(){var code=c.value.replace(/\D/g,'');if(code.length!==10){ask('The code is 10 numbers. Check the TV.','err');return}
+ document.getElementById('go').onclick=function(){var code=c.value.replace(/\D/g,'');if(code.length!==6&&code.length!==10){ask('That code is not the right length. Check the TV.','err');return}
   var verifier=rnd(48),state=rnd(16);
   sessionStorage.setItem('zf_link',JSON.stringify({code:code,verifier:verifier,state:state}));
   sha(verifier).then(function(h){
@@ -50,8 +50,10 @@ function back(q){
   var iv=crypto.getRandomValues(new Uint8Array(12)),topic='zflix-'+hex(k[1]).slice(0,24);
   return crypto.subtle.importKey('raw',k[0],'AES-GCM',false,['encrypt']).then(function(key){return crypto.subtle.encrypt({name:'AES-GCM',iv:iv},key,new TextEncoder().encode(payload))}).then(function(ct){
    var all=new Uint8Array(12+ct.byteLength);all.set(iv,0);all.set(new Uint8Array(ct),12);
-   return fetch('https://ntfy.sh/'+topic,{method:'POST',body:btoa(String.fromCharCode.apply(null,all))})})}).then(function(r){
-  if(!r.ok)throw new Error('the relay answered '+r.status);
+   var text=btoa(String.fromCharCode.apply(null,all));
+   // every relay is tried; one that takes it is enough
+   return Promise.all(['https://ntfy.sh/','https://ntfy.adminforge.de/','https://ntfy.hostux.net/'].map(function(b){return fetch(b+topic,{method:'POST',body:text}).then(function(r){return r.ok},function(){return false})}))})}).then(function(r){
+  if(r.indexOf(true)<0)throw new Error('no relay would take it');
   v.innerHTML='<div class="ok">Done ✓</div><p style="margin-top:10px">Look at the TV: Zflix signs in by itself in a few seconds. You can close this page.</p>'}).catch(function(e){ask('Couldn\'t reach the TV: '+e.message+'. Try again.','err')})}
 
 var q=new URLSearchParams(location.search);if(q.get('code')||q.get('error'))back(q);else ask();
