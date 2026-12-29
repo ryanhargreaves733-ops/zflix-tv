@@ -12,6 +12,7 @@ Same code, served two ways:
 
 Pi: `~/gflix/server.py` + `~/gflix/www/` (this folder minus `pi/`), user service `gflix.service`, log `~/gflix/tv.log`.
 Deploy: `rsync -a --delete --exclude .git --exclude pi ./ pi:~/gflix/www/ && scp pi/server.py pi:~/gflix/ && ssh pi systemctl --user restart gflix`.
+(29 Dec 2026: the `pi/` folder is no longer in this repository. It moved to the private `gflix` repository, folder `older-pi-scripts/`.)
 Radarr/Sonarr keys for requests: `~/.config/gflix/arr.json` on the Pi (copied from the laptop's config.xml files).
 
 Home Assistant: `input_text.gflix_command` ("cmd|arg|nonce") is what the scripts set; the Pi watches it over HA's websocket and
