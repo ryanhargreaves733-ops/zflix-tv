@@ -56,6 +56,9 @@ function back(q){
   if(r.indexOf(true)<0)throw new Error('no relay would take it');
   v.innerHTML='<div class="ok">Done ✓</div><p style="margin-top:10px">Look at the TV: Zflix signs in by itself in a few seconds. You can close this page.</p>'}).catch(function(e){ask('Couldn\'t reach the TV: '+e.message+'. Try again.','err')})}
 
+// a sign-in started on the Roku set-up page comes back here, because Google only knows this address: pass it on to that page
+if((new URLSearchParams(location.search).get('state')||'').indexOf('roku.')===0){location.replace('roku/'+location.search)}else{
 var q=new URLSearchParams(location.search);if(q.get('code')||q.get('error'))back(q);else ask();
+}
 </script>
 </body></html>

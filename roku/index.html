@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050d1e">
+<title>Set up Gflix on your Roku</title>
+<link rel="icon" href="../icon.png">
+<style>
+ /* Gflix's own look: the colours come from theme.js (the same ones the TV's link screen starts in), the shapes from
+    the TV app (the button with one small corner, the leaf-cornered cards). Made for a phone held upright. */
+ @font-face{font-family:Inter;font-weight:400;src:url(../assets/fonts/inter_regular.otf)}
+ @font-face{font-family:Inter;font-weight:600;src:url(../assets/fonts/inter_semibold.otf)}
+ @font-face{font-family:Inter;font-weight:700;src:url(../assets/fonts/inter_bold.otf)}
+ @font-face{font-family:Inter;font-weight:800;src:url(../assets/fonts/inter_extrabold.otf)}
+ :root{--bg:#050d1e;--bg2:#0d2253;--p:#4da3ff;--a:#5ef0d0;--pa:#57d1e3;--tx:#eaf3ff;--tx2:#8aa4c9;--on:#04101f;--p35:rgba(77,163,255,.35);--p20:rgba(77,163,255,.2);--stroke:rgba(255,255,255,.16)}
+ *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+ html{background:var(--bg)}
+ body{min-height:100vh;color:var(--tx);font:16px/1.45 Inter,-apple-system,system-ui,"Helvetica Neue",Roboto,Arial,sans-serif;-webkit-font-smoothing:antialiased;
+  background:radial-gradient(120% 70% at 15% 0%,var(--p20),transparent 60%),radial-gradient(110% 60% at 100% 100%,var(--p20),transparent 55%),linear-gradient(var(--bg2),var(--bg) 46%);background-attachment:fixed;
+  display:flex;justify-content:center;padding:max(18px,env(safe-area-inset-top)) 18px max(28px,env(safe-area-inset-bottom))}
+ .w{width:100%;max-width:460px}
+ .top{display:flex;flex-direction:column;align-items:center;gap:2px;margin-bottom:18px}
+ #gh{width:132px;height:132px;display:block}
+ .mark{font:800 34px/1 Inter,system-ui,sans-serif;letter-spacing:.08em}.mark i{font-style:normal;color:var(--p)}
+ h1{font:800 25px/1.2 Inter,system-ui,sans-serif;letter-spacing:-.01em;margin:0 0 8px;text-wrap:balance}
+ p{color:var(--tx2);margin:0 0 16px}p b,.who b{color:var(--tx)}
+ .k{display:block;font-size:11px;font-weight:800;letter-spacing:.22em;color:var(--p);text-transform:uppercase;margin:0 0 8px}
+ input[type=text]{width:100%;font:800 20px/1 Inter,system-ui,sans-serif;padding:15px 18px;border-radius:25px 25px 25px 8px;border:1px solid var(--stroke);background:rgba(255,255,255,.07);color:var(--tx);outline:0}
+ input[type=text]:focus-visible{border-color:var(--p);box-shadow:0 0 0 2px var(--p),0 0 20px var(--p35)}
+ input.code{font-size:34px;letter-spacing:.14em;text-align:center;font-variant-numeric:tabular-nums}
+ input::placeholder{color:var(--tx2);opacity:.45}
+ button{font:700 18px/1.2 Inter,system-ui,sans-serif;color:var(--tx);padding:14px 24px;border-radius:23px 23px 23px 7px;border:1px solid var(--stroke);background:linear-gradient(rgba(255,255,255,.084),rgba(255,255,255,.065));cursor:pointer;touch-action:manipulation}
+ button.f{width:100%;margin-top:14px;background:linear-gradient(135deg,var(--p),var(--pa));color:var(--on);border-color:rgba(255,255,255,.45);box-shadow:0 0 20px var(--p35)}
+ button.wide{width:100%;margin-top:10px}
+ button.sm{font-size:15px;padding:9px 16px;border-radius:21px 21px 21px 7px}
+ button:disabled{opacity:.45}
+ button:focus-visible{outline:2px solid var(--p);outline-offset:2px}
+ button.link{background:none;border:0;color:var(--tx2);font-weight:600;font-size:15px;padding:12px 8px;margin-top:6px;width:100%;text-decoration:underline;text-underline-offset:3px}
+ .msg{margin-top:16px;color:var(--tx)}.msg.err{color:#ff9d9d}
+ .card{border:1px solid var(--stroke);background:linear-gradient(rgba(255,255,255,.084),rgba(255,255,255,.065));border-radius:27px 11px 27px 11px;padding:16px 18px;margin:0 0 12px}
+ .card .v{font-weight:700;color:var(--tx);overflow-wrap:anywhere}.card small{display:block;color:var(--tx2);font-size:14px}
+ .tabs{display:flex;gap:8px;margin:0 0 12px;flex-wrap:wrap}
+ .tabs button{font-size:15px;padding:9px 15px;border-radius:21px 21px 21px 7px}
+ .tabs button.on{background:linear-gradient(135deg,var(--p),var(--pa));color:var(--on);border-color:rgba(255,255,255,.45)}
+ .crumb{font-size:14px;color:var(--tx2);margin:0 0 10px;overflow-wrap:anywhere}.crumb b{color:var(--tx)}
+ .list{border:1px solid var(--stroke);border-radius:20px 8px 20px 8px;overflow:hidden;margin:0 0 12px;background:rgba(0,0,0,.25)}
+ .row{display:flex;align-items:center;gap:10px;padding:6px 8px 6px 14px;border-top:1px solid rgba(255,255,255,.07);min-height:54px}
+ .row:first-child{border-top:0}
+ .row .n{flex:1;min-width:0;font-weight:600;background:none;border:0;border-radius:0;text-align:left;padding:10px 0;font-size:16px;color:var(--tx);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .row .n::before{content:"";display:inline-block;width:18px;height:14px;margin-right:10px;border-radius:3px 6px 3px 3px;background:linear-gradient(135deg,var(--p),var(--pa));vertical-align:-1px}
+ .row .n::after{content:" ›";color:var(--tx2)}
+ .empty{padding:18px 14px;color:var(--tx2)}
+ .prow{display:flex;align-items:center;gap:12px;padding:10px 10px 10px 14px;border-top:1px solid rgba(255,255,255,.07)}
+ .prow:first-child{border-top:0}
+ .prow .av{flex:none;width:44px;height:44px;border-radius:14px 6px 14px 6px;background:linear-gradient(135deg,var(--p),var(--pa));color:var(--on);font:800 24px/44px Inter,system-ui,sans-serif;text-align:center}
+ .prow .nm{flex:1;min-width:0;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.prow .nm small{display:block;font-size:11px;letter-spacing:.2em;color:var(--tx2);font-weight:700}
+ label.chk{display:flex;align-items:center;gap:12px;margin:14px 2px 0;color:var(--tx);font-weight:600}
+ label.chk input{width:24px;height:24px;accent-color:var(--p)}
+ .ok{font:800 27px/1.2 Inter,system-ui,sans-serif;color:var(--a);margin:0 0 8px}
+ .foot{margin-top:22px;font-size:13px;color:var(--tx2);text-align:center}
+ @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head><body><div class="w">
+<div class="top"><canvas id="gh" aria-hidden="true"></canvas><div class="mark"><i>G</i>FLIX</div></div>
+<main id="v" aria-live="polite"></main>
+<div class="foot">Gflix for Roku · set-up</div>
+</div>
+<script src="../config.js?v=2"></script>
+<script src="../theme.js"></script>
+<script src="../ghost.js"></script>
+<script>
+'use strict';
+/* The Roku's set-up page. The same linking method as the TV's own link page (link.html): the code on the TV seals what
+   is sent (AES-GCM, key = SHA-256 of "zflix-link:"+code) and names the relay channel the TV is listening on. The
+   difference: this page finishes the Google sign-in itself, so it can look in Drive for the folder choosing and keep
+   the profiles, and then sends the TV the finished sign-in with the folders chosen. Nothing is kept on this phone. */
+var v=document.getElementById('v'),ghost=null;
+try{ghost=new Ghost(document.getElementById('gh'));ghost.mood='idle';ghost.start()}catch(e){document.getElementById('gh').style.display='none'}
+function mood(m){if(ghost)ghost.mood=m}
+var RELAYS=['https://ntfy.sh/','https://ntfy.adminforge.de/','https://ntfy.hostux.net/'];
+var API='https://www.googleapis.com/drive/v3/',UP='https://www.googleapis.com/upload/drive/v3/files/';
+var FOLDER='application/vnd.google-apps.folder',SHORTCUT='application/vnd.google-apps.shortcut';
+var KEEP='gf_roku';
+var A={access:'',refresh:'',account:'',name:'',tv:'',picked:{movies:null,tv:null},sync:null,syncFile:''};
+
+function b64url(buf){return btoa(String.fromCharCode.apply(null,new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function rnd(n){var a=new Uint8Array(n);crypto.getRandomValues(a);return b64url(a)}
+function sha(t){return crypto.subtle.digest('SHA-256',new TextEncoder().encode(t))}
+function hex(buf){var a=new Uint8Array(buf),s='';for(var i=0;i<a.length;i++)s+=('0'+a[i].toString(16)).slice(-2);return s}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function $(id){return document.getElementById(id)}
+function show(html){v.innerHTML=html;window.scrollTo(0,0)}
+function busy(title,line){mood('wait');show('<h1>'+esc(title)+'</h1>'+(line?'<p>'+esc(line)+'</p>':''))}
+function fail(e){return e&&e.message?e.message:String(e)}
+
+// ---------------------------------------------------------------- 1. the code, then Google
+function start(msg,cls){mood('idle');
+ show('<h1>Link your TV</h1><p>Type the code shown on the TV, then sign in with the Google account that has the films.</p>'+
+  '<input class="code" type="text" id="c" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000" aria-label="The code on the TV">'+
+  '<button class="f" id="go">Sign in with Google</button>'+
+  '<button class="link" id="noc">Already linked? Sign in to change profiles</button>'+
+  (msg?'<div class="msg '+(cls||'')+'">'+esc(msg)+'</div>':''));
+ var c=$('c'),pre=new URLSearchParams(location.search).get('tv');if(pre)c.value=pre;
+ c.oninput=function(){var d=c.value.replace(/\D/g,'').slice(0,6);c.value=d.length>3?d.slice(0,3)+' '+d.slice(3):d};
+ $('go').onclick=function(){var code=c.value.replace(/\D/g,'');if(code.length!==6){start('The code is 6 numbers. Check the TV.','err');return}google(code)};
+ $('noc').onclick=function(){google('')}}
+
+function google(code){
+ if(!window.ZF||!ZF.clientId){start('This page is missing its settings file.','err');return}
+ var verifier=rnd(48),state='roku.'+rnd(16);
+ sessionStorage.setItem(KEEP,JSON.stringify({code:code,verifier:verifier,state:state}));
+ sha(verifier).then(function(h){
+  location.href='https://accounts.google.com/o/oauth2/v2/auth?'+new URLSearchParams({client_id:ZF.clientId,redirect_uri:ZF.redirect,response_type:'code',
+   scope:'https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.appdata',access_type:'offline',prompt:'consent',
+   code_challenge:b64url(h),code_challenge_method:'S256',state:state}).toString()})}
+
+// ---------------------------------------------------------------- 2. back from Google: finish the sign-in here
+function back(q){
+ var saved=JSON.parse(sessionStorage.getItem(KEEP)||'null');history.replaceState(null,'',location.pathname);
+ if(q.get('error'))return start(q.get('error')==='access_denied'?'Sign-in was cancelled.':'Google said: '+q.get('error'),'err');
+ if(!saved||saved.state!==q.get('state'))return start('That sign-in had expired. Try again.','err');
+ sessionStorage.removeItem(KEEP);A.tv=saved.code;
+ busy('Signing in…');
+ fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
+  body:new URLSearchParams({code:q.get('code'),client_id:ZF.clientId,client_secret:ZF.clientSecret,redirect_uri:ZF.redirect,grant_type:'authorization_code',code_verifier:saved.verifier}).toString()})
+ .then(function(r){return r.json()}).then(function(j){
+  if(!j.refresh_token)throw new Error(j.error_description||j.error||'Google did not return a sign-in');
+  A.access=j.access_token;A.refresh=j.refresh_token;
+  if(String(j.scope||'').indexOf('auth/drive.readonly')<0)throw new Error('Google was not told to let Gflix see your Drive. Sign in again and tick the box for Google Drive');
+  return drive('about?fields=user(emailAddress,displayName)')})
+ .then(function(j){A.account=j.user&&j.user.emailAddress||'';A.name=j.user&&j.user.displayName||'';return loadSync()})
+ .then(function(){if(!liveProfiles().length)return firstProfile();if(A.tv)return pick('movies');return profiles()})
+ .catch(function(e){start('Signing in didn’t work: '+fail(e)+'. Try again.','err')})}
+
+function drive(path,opt){opt=opt||{};opt.headers=Object.assign({Authorization:'Bearer '+A.access},opt.headers||{});
+ return fetch(/^https:/.test(path)?path:API+path,opt).then(function(r){
+  if(r.status===401)throw new Error('the sign-in ran out. Start again');
+  if(!r.ok)return r.json().catch(function(){return {}}).then(function(j){throw new Error(j.error&&j.error.message||'Google Drive answered '+r.status)});
+  return opt.text?r.text():r.json()})}
+
+// ---------------------------------------------------------------- profiles: the same hidden Drive file the TV reads ("zflix-sync.json")
+// Its shape is the phone app's: {v, profiles:{id:{id,name,color,kids,…,created,at}}, watch:{}, lists:{}}; a deleted
+// profile stays as {id, deleted:true, at}. The TV never writes profiles, so this page is where they are made.
+function loadSync(){
+ return drive('files?spaces=appDataFolder&pageSize=5&fields=files(id,modifiedTime)&q='+encodeURIComponent("name='zflix-sync.json'")).then(function(j){
+  var f=(j.files||[])[0];A.syncFile=f?f.id:'';
+  if(!f){A.sync={v:1,profiles:{},watch:{},lists:{}};return}
+  return drive('files/'+f.id+'?alt=media').then(function(d){A.sync=d&&typeof d==='object'?d:{v:1};A.sync.profiles=A.sync.profiles||{}})})}
+/** Save a change to the profiles: the file is read again first, so nothing a TV wrote in the meantime is lost. */
+function saveProfiles(change){
+ return loadSync().then(function(){change(A.sync.profiles);var body=JSON.stringify(A.sync);
+  if(A.syncFile)return drive(UP+A.syncFile+'?uploadType=media',{method:'PATCH',headers:{'Content-Type':'application/json'},body:body});
+  var b='zflixsync',multi='--'+b+'\r\nContent-Type: application/json\r\n\r\n'+JSON.stringify({name:'zflix-sync.json',parents:['appDataFolder']})+'\r\n--'+b+'\r\nContent-Type: application/json\r\n\r\n'+body+'\r\n--'+b+'--';
+  return drive('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body:multi}).then(function(j){A.syncFile=j.id||''})})}
+function liveProfiles(){var ps=A.sync&&A.sync.profiles||{};return Object.keys(ps).map(function(k){return ps[k]}).filter(function(p){return p&&!p.deleted}).sort(function(a,b){return (a.created||0)-(b.created||0)})}
+function newProfile(name,kids){var now=Date.now();return {id:now.toString(36)+Math.floor(Math.random()*9999).toString(36),name:name,color:'#f26a1b',kids:!!kids,autoplay:true,subLang:'en',audioLang:'',subSize:1,created:now,at:now}}
+
+function firstProfile(){mood('idle');var guess=(A.name||'').split(' ')[0]||'';
+ show('<h1>Who’s watching?</h1><p>Signed in as <b>'+esc(A.account)+'</b>. Gflix keeps what you have watched and your list under a profile. Give yours a name; more can be added after.</p>'+
+  '<input type="text" id="pn" maxlength="24" autocomplete="given-name" placeholder="Your name" aria-label="Your name" value="'+esc(guess)+'">'+
+  '<button class="f" id="ps">Continue</button><div class="msg err" id="pe"></div>');
+ $('ps').onclick=function(){var n=$('pn').value.trim();if(!n){$('pe').textContent='Give the profile a name.';return}
+  $('ps').disabled=true;saveProfiles(function(ps){var p=newProfile(n,false);ps[p.id]=p}).then(function(){if(A.tv)pick('movies');else profiles()}).catch(function(e){$('ps').disabled=false;$('pe').textContent='Couldn’t save it: '+fail(e)})}}
+
+function profiles(note){mood('idle');var ps=liveProfiles();
+ show('<h1>Profiles</h1><p>Each profile has its own continue watching, watched marks and My List. Changes here reach the TV by themselves the next time Gflix opens.</p>'+
+  '<div class="list">'+ps.map(function(p,i){return '<div class="prow"><div class="av">'+esc((p.name||'?').charAt(0).toUpperCase())+'</div><div class="nm">'+esc(p.name||'Profile')+(p.kids?'<small>KIDS</small>':'')+'</div><button class="sm" data-e="'+i+'">Edit</button></div>'}).join('')+'</div>'+
+  (ps.length<6?'<button class="wide" id="add">Add a profile</button>':'<p>Six profiles is the most Gflix keeps.</p>')+
+  (A.tv&&!A.sent?'<button class="f" id="on">Carry on linking the TV</button>':'')+
+  (note?'<div class="msg">'+esc(note)+'</div>':''));
+ Array.prototype.forEach.call(v.querySelectorAll('[data-e]'),function(b){b.onclick=function(){editProfile(ps[+b.getAttribute('data-e')],ps.length)}});
+ if($('add'))$('add').onclick=function(){editProfile(null,ps.length)};
+ if($('on'))$('on').onclick=function(){pick('movies')}}
+
+function editProfile(p,count){var isNew=!p;
+ show('<h1>'+(isNew?'Add a profile':'Edit profile')+'</h1>'+
+  '<input type="text" id="pn" maxlength="24" placeholder="Name" aria-label="Name" value="'+esc(p?p.name:'')+'">'+
+  '<label class="chk"><input type="checkbox" id="pk"'+(p&&p.kids?' checked':'')+'> Kids profile (no 15, 18 or R titles)</label>'+
+  '<button class="f" id="ps">Save</button>'+
+  (!isNew&&count>1?'<button class="wide" id="pd">Delete this profile</button>':'')+
+  '<button class="link" id="pc">Cancel</button><div class="msg err" id="pe"></div>');
+ $('pc').onclick=function(){profiles()};
+ $('ps').onclick=function(){var n=$('pn').value.trim(),kids=$('pk').checked;if(!n){$('pe').textContent='Give the profile a name.';return}
+  $('ps').disabled=true;saveProfiles(function(ps){if(isNew){if(liveProfiles().length>=6)return;var np=newProfile(n,kids);ps[np.id]=np}else if(ps[p.id]){ps[p.id].name=n;ps[p.id].kids=kids;ps[p.id].at=Date.now()}})
+   .then(function(){profiles('Saved.')}).catch(function(e){$('ps').disabled=false;$('pe').textContent='Couldn’t save it: '+fail(e)})};
+ if($('pd'))$('pd').onclick=function(){if(!confirm('Delete '+p.name+' and its watch history?'))return;
+  $('pd').disabled=true;saveProfiles(function(ps){ps[p.id]={id:p.id,deleted:true,at:Date.now()}}).then(function(){profiles('Deleted.')}).catch(function(e){$('pd').disabled=false;$('pe').textContent='Couldn’t delete it: '+fail(e)})}}
+
+// ---------------------------------------------------------------- 3. the folders: My Drive, what is shared with you, shared drives; tap a folder to go inside
+var B={kind:'movies',tab:'mine',path:[]};
+function listFolders(q){var out=[];
+ function page(tok){return drive('files?pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true&corpora=allDrives&fields=nextPageToken,files(id,name,mimeType,shortcutDetails)&q='+encodeURIComponent(q)+(tok?'&pageToken='+encodeURIComponent(tok):'')).then(function(j){
+   (j.files||[]).forEach(function(f){if(f.mimeType===FOLDER)out.push({id:f.id,name:f.name});else if(f.shortcutDetails&&f.shortcutDetails.targetMimeType===FOLDER)out.push({id:f.shortcutDetails.targetId,name:f.name})});
+   return j.nextPageToken&&out.length<3000?page(j.nextPageToken):out})}
+ return page('').then(function(l){return l.sort(function(a,b){return a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'})})})}
+function inside(id){return listFolders("'"+id+"' in parents and trashed = false and (mimeType = '"+FOLDER+"' or mimeType = '"+SHORTCUT+"')")}
+function topOf(tab){
+ if(tab==='mine')return inside('root');
+ if(tab==='shared')return listFolders("sharedWithMe = true and trashed = false and (mimeType = '"+FOLDER+"' or mimeType = '"+SHORTCUT+"')");
+ return drive('drives?pageSize=100&fields=drives(id,name)').then(function(j){return (j.drives||[]).map(function(d){return {id:d.id,name:d.name}})})}
+
+function pick(kind){B.kind=kind;B.tab='mine';B.path=[];browse()}
+function browse(){mood('wait');var what=B.kind==='movies'?'films':'TV shows',here=B.path[B.path.length-1],token=B.token=rnd(6);
+ var tabs=[['mine','My Drive'],['shared','Shared with me'],['drives','Shared drives']];
+ var head='<span class="k">'+(B.kind==='movies'?'Step 1 of 2':'Step 2 of 2')+'</span><h1>Which folder has your '+what+'?</h1>'+
+  '<p>Tap a folder to look inside it. When you are in the right one, choose it.</p>'+
+  '<div class="tabs">'+tabs.map(function(t){return '<button data-t="'+t[0]+'"'+(B.tab===t[0]?' class="on"':'')+'>'+t[1]+'</button>'}).join('')+'</div>'+
+  '<div class="crumb">'+esc(tabs.filter(function(t){return t[0]===B.tab})[0][1])+B.path.map(function(f,i){return ' › '+(i===B.path.length-1?'<b>'+esc(f.name)+'</b>':esc(f.name))}).join('')+'</div>';
+ var foot=(here?'<button class="f" id="use">Choose “'+esc(here.name)+'”</button><button class="wide" id="up">Back up a folder</button>':'')+
+  '<button class="link" id="skip">I don’t have any '+what+'</button>';
+ show(head+'<div class="list"><div class="empty">Looking…</div></div>'+foot);wire();
+ (here?inside(here.id):topOf(B.tab)).then(function(l){if(B.token!==token)return;mood('idle');
+  var box=v.querySelector('.list');
+  box.innerHTML=l.length?l.map(function(f,i){return '<div class="row"><button class="n" data-i="'+i+'">'+esc(f.name)+'</button><button class="sm" data-c="'+i+'">Choose</button></div>'}).join(''):
+   '<div class="empty">'+(here?'No folders inside this one. If this is the right folder, choose it.':B.tab==='shared'?'Nothing has been shared with '+esc(A.account)+'.':B.tab==='drives'?'No shared drives.':'No folders here.')+'</div>';
+  Array.prototype.forEach.call(box.querySelectorAll('[data-i]'),function(b){b.onclick=function(){B.path.push(l[+b.getAttribute('data-i')]);browse()}});
+  Array.prototype.forEach.call(box.querySelectorAll('[data-c]'),function(b){b.onclick=function(){chosen(l[+b.getAttribute('data-c')])}})})
+ .catch(function(e){if(B.token!==token)return;mood('idle');v.querySelector('.list').innerHTML='<div class="empty">Couldn’t look in Google Drive: '+esc(fail(e))+'</div>'})}
+function wire(){
+ Array.prototype.forEach.call(v.querySelectorAll('[data-t]'),function(b){b.onclick=function(){B.tab=b.getAttribute('data-t');B.path=[];browse()}});
+ if($('use'))$('use').onclick=function(){chosen(B.path[B.path.length-1])};
+ if($('up'))$('up').onclick=function(){B.path.pop();browse()};
+ $('skip').onclick=function(){chosen(null)}}
+function chosen(f){A.picked[B.kind]=f;if(B.kind==='movies')pick('tv');else review()}
+
+// ---------------------------------------------------------------- 4. check, then send it to the TV
+function review(msg){mood('idle');var m=A.picked.movies,t=A.picked.tv;
+ if(!m&&!t){show('<h1>No folders chosen</h1><p>Gflix needs a films folder, a TV shows folder, or both.</p><button class="f" id="again">Choose folders</button>');$('again').onclick=function(){pick('movies')};return}
+ show('<h1>Ready to send to your TV</h1>'+
+  '<div class="card"><span class="k">Google account</span><div class="v">'+esc(A.account)+'</div></div>'+
+  '<div class="card"><span class="k">Films</span><div class="v">'+(m?esc(m.name):'None')+'</div></div>'+
+  '<div class="card"><span class="k">TV shows</span><div class="v">'+(t?esc(t.name):'None')+'</div></div>'+
+  '<button class="f" id="send">Send to my TV</button><button class="wide" id="again">Choose different folders</button>'+
+  '<button class="link" id="pr">Profiles</button>'+(msg?'<div class="msg err">'+esc(msg)+'</div>':''));
+ $('send').onclick=send;$('again').onclick=function(){pick('movies')};$('pr').onclick=function(){profiles()}}
+
+function send(){busy('Sending to your TV…');
+ var f={};if(A.picked.movies)f.movies={id:A.picked.movies.id,name:A.picked.movies.name};if(A.picked.tv)f.tv={id:A.picked.tv.id,name:A.picked.tv.name};
+ var payload=JSON.stringify({v:1,clientId:ZF.clientId,clientSecret:ZF.clientSecret,refresh:A.refresh,account:A.account,settings:{},folders:f});
+ Promise.all([sha('zflix-link:'+A.tv),sha('zflix-topic:'+A.tv)]).then(function(k){
+  var iv=crypto.getRandomValues(new Uint8Array(12)),topic='zflix-'+hex(k[1]).slice(0,24);
+  return crypto.subtle.importKey('raw',k[0],'AES-GCM',false,['encrypt']).then(function(key){return crypto.subtle.encrypt({name:'AES-GCM',iv:iv},key,new TextEncoder().encode(payload))}).then(function(ct){
+   var all=new Uint8Array(12+ct.byteLength);all.set(iv,0);all.set(new Uint8Array(ct),12);
+   var text='';for(var i=0;i<all.length;i++)text+=String.fromCharCode(all[i]);text=btoa(text);
+   // every relay is tried; one that takes it is enough (the TV listens on all of them)
+   return Promise.all(RELAYS.map(function(b){return fetch(b+topic,{method:'POST',body:text}).then(function(r){return r.ok},function(){return false})}))})})
+ .then(function(r){if(r.indexOf(true)<0)throw new Error('no relay would take it');A.sent=true;mood('idle');
+  show('<div class="ok">Done ✓</div><p>Look at the TV: Gflix signs in by itself in a few seconds, then reads your folders. The first read takes a few minutes on a big library.</p>'+
+   '<button class="wide" id="pr">Profiles</button><p style="margin-top:16px">You can close this page. To change folders later, use Settings › Change folders on the TV.</p>');
+  $('pr').onclick=function(){profiles()}})
+ .catch(function(e){review('Couldn’t reach the TV: '+fail(e)+'. Check the code is still on the TV and try again.')})}
+
+var q=new URLSearchParams(location.search);if(q.get('code')||q.get('error'))back(q);else start();
+</script>
+</body></html>
